@@ -160,6 +160,14 @@ static func validate(src: Dictionary) -> Dictionary:
 			prompts.append({"x": _num(d, "x", -100, 720, 0), "y": _num(d, "y", -100, 500, 0),
 				"r": _num(d, "r", 5, 400, 60), "text": str(d.get("text", "")).substr(0, 80)})
 	lv["prompts"] = prompts
+	if typeof(src.get("targets")) == TYPE_ARRAY and src["targets"].size() == 3:
+		var tg := []
+		for x in src["targets"]:
+			tg.append(clampf(float(x), 0.1, 600.0))
+		tg.sort()
+		lv["targets"] = tg
+	if src.has("theme"):
+		lv["theme"] = str(src["theme"]).substr(0, 16)
 	if src.has("decor"):
 		lv["decor"] = str(src["decor"]).substr(0, 16)
 	return {"level": lv}

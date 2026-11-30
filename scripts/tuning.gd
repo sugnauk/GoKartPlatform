@@ -35,6 +35,13 @@ static var AIR_ALIGN := 0.12            # per-tick nose-to-travel alignment whil
 static var JUMP_BUFFER_TICKS := 4      # fresh press remembered this many ticks
 static var COYOTE_TICKS := 3           # drift-hop still allowed this many ticks after losing road
 
+# --- Feel extras ---------------------------------------------------------
+static var TURBO_MULT := 1.10          # mini-turbo speed cap multiplier
+static var TURBO_TIME := 0.35          # mini-turbo duration (s)
+static var TURBO_DRIFT_TIME := 0.45    # a drift held this long charges a turbo for the next landing
+static var AIR_NUDGE_DEG := 2.5        # extra airborne steer (steer without Drift); 0 disables
+static var DRIFT_RECOVER_TIME := 0.10  # grip blends back over this time after a drift ends
+
 # --- Footprint and collision --------------------------------------------
 static var KART_HALF_LEN := 6.0
 static var KART_HALF_WID := 4.0

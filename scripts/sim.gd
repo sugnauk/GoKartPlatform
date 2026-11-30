@@ -33,6 +33,10 @@ var drift_prev := false
 var jump_buffer := 0
 var off_road_ticks := 0
 var steer_in := 0.0
+var turbo := 0.0            # remaining mini-turbo time
+var turbo_charged := false  # hop came from a long drift
+var air_nudge := 0.0        # accumulated airborne nudge (rad)
+var recover := 0.0          # remaining post-drift grip blend
 
 # Attempt state
 var state := READY
@@ -99,6 +103,10 @@ func reset() -> void:
 	drifting = false
 	drift_dir = 0
 	drift_ticks = 0
+	turbo = 0.0
+	turbo_charged = false
+	air_nudge = 0.0
+	recover = 0.0
 	jump_prev = true   # a held Jump from before the reset never counts as a press
 	drift_prev = false
 	jump_buffer = 0
@@ -167,6 +175,7 @@ func step(inp: Dictionary) -> void:
 	tick += 1
 	time += DT
 	clock += DT
+	turbo = max(0.0, turbo - DT)
 	_update_sweepers()
 	if airborne:
 		_air_step(steer, drift)
@@ -193,6 +202,7 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 		_start_drift(_sgn(steer))
 	elif drifting and (not drift or vel.length() < T.DRIFT_EXIT_SPEED):
 		drifting = false
+		recover = T.DRIFT_RECOVER_TIME
 		events.append(["drift_end", 0])
 	# 2. Jump: a fresh press while grounded in an active drift.
 	if drifting and jump_buffer > 0:
@@ -218,11 +228,11 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 		var vang := vel.angle()
 		var diff := wrapf(heading - vang, -PI, PI)
 		vang += diff * (1.0 - exp(-T.DRIFT_GRIP * DT))
-		var target := T.MAX_SPEED * T.DRIFT_SPEED_FRAC
+		var target := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * (T.TURBO_MULT if turbo > 0.0 else 1.0)
 		if throttle > 0.0 and spd < target:
 			spd = min(target, spd + T.DRIFT_ACCEL * throttle * DT)
 		elif throttle > 0.0:
-			spd = max(target, spd * exp(-T.DRIFT_DRAG * DT))
+			spd = max(target, spd * exp(-6.0 * DT))
 		else:
 			spd *= exp(-T.DRIFT_DRAG * DT)
 		spd = max(0.0, spd - T.BRAKE * 0.5 * brake * DT)
@@ -244,13 +254,18 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 			else:
 				fspeed = max(-T.REVERSE_MAX, fspeed - T.REVERSE_ACCEL * brake * DT)
 		elif throttle > 0.0:
+			var cap := T.MAX_SPEED * (T.TURBO_MULT if turbo > 0.0 else 1.0)
 			var a := T.ACCEL * throttle * (1.0 - T.ACCEL_TAPER * clampf(fspeed / T.MAX_SPEED, 0.0, 1.0))
-			fspeed = min(T.MAX_SPEED, fspeed + a * DT) if fspeed < T.MAX_SPEED else fspeed * exp(-T.COAST_DRAG * DT)
+			fspeed = min(cap, fspeed + a * DT) if fspeed < cap else max(cap, fspeed * exp(-6.0 * DT))
 		else:
 			fspeed *= exp(-T.COAST_DRAG * DT)
 			if absf(fspeed) < 2.0:
 				fspeed = 0.0
-		lat *= exp(-T.GRIP * DT)
+		var grip := T.GRIP
+		if recover > 0.0:
+			grip = lerpf(T.GRIP, T.DRIFT_GRIP, recover / T.DRIFT_RECOVER_TIME)
+			recover = max(0.0, recover - DT)
+		lat *= exp(-grip * DT)
 		vel = fwd * fspeed + right * lat
 		if absf(lat) > 40.0:
 			_add_skids()
@@ -262,6 +277,8 @@ func _launch() -> void:
 	air_ticks = 0
 	air_dir = drift_dir
 	air_turn = deg_to_rad(T.HOP_CURVE_DEG) * drift_dir
+	air_nudge = 0.0
+	turbo_charged = drift_ticks * DT >= T.TURBO_DRIFT_TIME
 	queued_dir = 0
 	drifting = false
 	off_road_ticks = 0
@@ -277,6 +294,12 @@ func _air_step(steer: float, drift: bool) -> void:
 	var n := int(round(T.HOP_TIME / DT))
 	air_ticks += 1
 	var d := air_turn / n
+	# small extra steer in the air (steer without Drift); the locked curve is unchanged
+	if not drift and absf(steer) > T.STEER_DEADZONE and T.AIR_NUDGE_DEG > 0.0:
+		var lim := deg_to_rad(T.AIR_NUDGE_DEG)
+		var nd := clampf(air_nudge + signf(steer) * lim / n, -lim, lim) - air_nudge
+		air_nudge += nd
+		d += nd
 	vel = vel.rotated(d)
 	# the nose swings round to the travel direction during the hop, so landings read cleanly
 	heading += d + wrapf(vel.angle() - heading, -PI, PI) * T.AIR_ALIGN
@@ -297,10 +320,18 @@ func _land(drift: bool) -> void:
 		_fall()
 		return
 	events.append(["land", queued_dir])
+	if (queued_dir != 0 and drift) or turbo_charged:
+		_start_turbo()
+	turbo_charged = false
 	if queued_dir != 0 and drift:
 		_start_drift(queued_dir)
 	queued_dir = 0
 	_check_finish()
+
+func _start_turbo() -> void:
+	turbo = T.TURBO_TIME
+	vel = vel.normalized() * max(vel.length(), T.MAX_SPEED * T.TURBO_MULT)
+	events.append(["turbo", 0])
 
 func _move() -> void:
 	var disp := vel * DT

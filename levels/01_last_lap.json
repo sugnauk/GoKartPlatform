@@ -2,27 +2,28 @@
  "version": 1,
  "id": "01_last_lap",
  "name": "Last Lap",
+ "theme": "kart",
  "start": {
-  "x": 36,
-  "y": 282,
-  "angle": 0
+  "x": 300,
+  "y": 44,
+  "angle": 90
  },
  "pieces": [
+  {
+   "type": "rect",
+   "x": 300,
+   "y": 166,
+   "w": 60,
+   "h": 276,
+   "angle": 0,
+   "style": "track"
+  },
   {
    "type": "rect",
    "x": 172.5,
    "y": 268,
    "w": 315,
    "h": 80,
-   "angle": 0,
-   "style": "track"
-  },
-  {
-   "type": "rect",
-   "x": 300,
-   "y": 170,
-   "w": 60,
-   "h": 276,
    "angle": 0,
    "style": "track"
   },
@@ -58,9 +59,18 @@
   {
    "type": "rect",
    "x": 300,
-   "y": 38,
+   "y": 30,
    "w": 60,
-   "h": 8,
+   "h": 6,
+   "angle": 0,
+   "style": "kerb"
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 268,
+   "w": 6,
+   "h": 80,
    "angle": 0,
    "style": "kerb"
   }
@@ -68,38 +78,44 @@
  "sweepers": [],
  "cones": [
   [
-   149,
-   276
+   204,
+   297
   ],
   [
-   163,
-   265
+   186,
+   287
   ]
  ],
  "prompts": [
   {
-   "x": 36,
-   "y": 270,
-   "r": 50,
+   "x": 300,
+   "y": 60,
+   "r": 44,
    "text": "Hold W (RT) to accelerate.  Steer with A / D (stick)."
   },
   {
-   "x": 120,
-   "y": 270,
-   "r": 40,
-   "text": "Hold SHIFT (RB) and steer LEFT to drift!"
+   "x": 300,
+   "y": 240,
+   "r": 46,
+   "text": "Steer RIGHT round the corner."
   },
   {
-   "x": 190,
-   "y": 258,
-   "r": 32,
+   "x": 250,
+   "y": 290,
+   "r": 34,
+   "text": "Hold SHIFT (RB) and steer RIGHT to drift!"
+  },
+  {
+   "x": 195,
+   "y": 285,
+   "r": 34,
    "text": "Tap SPACE (A) mid-drift to hop the kerb!"
   },
   {
-   "x": 300,
-   "y": 160,
+   "x": 80,
+   "y": 268,
    "r": 60,
-   "text": "Hold SHIFT (RB), steer LEFT, tap SPACE (A) to hop onto the apron."
+   "text": "Drift RIGHT, then tap SPACE to hop onto the apron."
   }
  ],
  "finish": {
@@ -110,5 +126,10 @@
   "h": 150,
   "angle": 0,
   "style": "flag"
- }
+ },
+ "targets": [
+  2.0,
+  2.5,
+  3.5
+ ]
 }
