@@ -235,6 +235,42 @@ func _init() -> void:
 	var one_tick := rad_to_deg(quick.heading - full.heading)
 	check(one_tick > 0.0 and one_tick < rad_to_deg(T.STEER_RATE * Sim.DT) * 0.5, "Steering eases in rather than snapping to full lock (%.2f deg on the first tick)" % one_tick)
 
+	print("Drift flip and speed build")
+	var fl := Sim.new(flat())
+	run(fl, [[80, "W"], [30, "WRD"]])
+	var sp_before := fl.speed()
+	var flipped := false
+	for inp in Solutions.expand([[2, "WLD"]]):
+		fl.step(inp)
+		for e in fl.events:
+			if e[0] == "drift_flip": flipped = true
+	check(flipped and fl.drifting and fl.drift_dir == -1 and fl.speed() >= sp_before - 1.0, "Steering hard the other way flips the drift and keeps its speed")
+	var half := Sim.new(flat())
+	run(half, [[80, "W"], [30, "WRD"], [2, "WlD"]])
+	check(half.drift_dir == 1, "A light counter-steer only widens the drift (no flip)")
+	var shortd := Sim.new(flat())
+	run(shortd, [[80, "W"], [30, "WRD"]])
+	var longd := Sim.new(flat())
+	run(longd, [[80, "W"], [150, "WRD"]])
+	check(shortd.speed() <= T.MAX_SPEED + 0.5 and longd.speed() > T.MAX_SPEED * 1.1, "Holding a drift builds speed (%.0f u/s after 1.25 s; short drifts stay at %.0f)" % [longd.speed(), shortd.speed()])
+	var grip := Sim.new(flat())
+	run(grip, [[90, "W"]])
+	var g_t := 0
+	var g_prev := grip.vel.angle()
+	var g_turn := 0.0
+	while g_turn < PI / 2.0 and g_t < 600:
+		grip.step({"throttle": 1.0, "steer": 1.0}); g_t += 1
+		g_turn += wrapf(grip.vel.angle() - g_prev, -PI, PI); g_prev = grip.vel.angle()
+	var dr := Sim.new(flat())
+	run(dr, [[90, "W"]])
+	var d_t := 0
+	var d_prev := dr.vel.angle()
+	var d_turn := 0.0
+	while d_turn < PI / 2.0 and d_t < 600:
+		dr.step({"throttle": 1.0, "steer": 1.0, "drift": true}); d_t += 1
+		d_turn += wrapf(dr.vel.angle() - d_prev, -PI, PI); d_prev = dr.vel.angle()
+	check(d_t < g_t, "Drifting turns 90 deg faster than normal steering (%.2f s vs %.2f s)" % [d_t / 120.0, g_t / 120.0])
+
 	print("Level codes")
 	for i in LevelIO.BUILTIN.size():
 		var lv := LevelIO.load_builtin(i)

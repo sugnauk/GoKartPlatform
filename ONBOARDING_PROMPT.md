@@ -16,8 +16,9 @@ below. Keep changes consistent with the rules in this prompt.
 You drive a go-kart up vertical "climb" stages made of broken road scraps floating above a town. Hold **Drift**
 (Shift) and steer to slide. Tap **Jump** (Space) mid-slide to hop. The hop takes off along the actual travel
 direction, curves 12° toward the drift side, and lasts a fixed 0.33 s. While airborne, hold Drift and steer to
-queue the next drift, which starts the moment you land. Longer drifts and chained landings give a small
-mini-turbo, so a bigger jump. The hazards are:
+queue the next drift, which starts the moment you land. Steering firmly the other way mid-drift flips the slide.
+Holding a drift past 0.35 s keeps building speed (up to +30%), so drifting is the fast way through turns, and a
+faster takeoff means a longer jump. Chained landings also give a small mini-turbo. The hazards are:
 - spikes and kerbs (kerbs are low walls);
 - sweepers that patrol a path, and rotating sweeper arms;
 - crumbling road and boost strips.
@@ -99,7 +100,7 @@ godot --headless --path . --editor --quit
 ```
 
 Then:
-- **`tests/sim_tests.gd`**: 54 headless checks covering the rules, determinism, codes, records and every stage's
+- **`tests/sim_tests.gd`**: 58 headless checks covering the rules, determinism, codes, records and every stage's
   recorded solution.
 
 ```bash
@@ -151,7 +152,7 @@ gh api repos/sugnauk/GoKartPlatform/actions/runs
 - **Camera:** a fixed camera made steering feel flipped when facing down or left. A rotating chase camera fixed that
   but didn't feel like a platformer. The owner chose **vertical climbs with an upright scrolling camera**. Keep
   stages climbing upward.
-- **Jump distance:** the owner likes that holding a drift longer gives a bigger jump. Don't remove it.
+- **Jump distance:** the owner likes that holding a drift longer gives a bigger jump. Don't remove it. The owner also asked for drift speed build-up (for speedruns) and steer-to-flip drifts.
 - **Performance:** web performance matters. The owner reported lag and a slow timer, both fixed by the static cache
   and by not pausing the simulation on cones. The timer counts simulated time, so anything that stalls the sim, or
   makes frames slow, makes the timer wrong.

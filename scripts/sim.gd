@@ -234,6 +234,11 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 			return
 	if drifting:
 		drift_ticks += 1
+		# Steering firmly the other way flips the slide to that side, keeping speed and charge.
+		if steer * drift_dir <= -T.DRIFT_FLIP_STEER:
+			drift_dir = -drift_dir
+			heading += drift_dir * deg_to_rad(T.DRIFT_FLIP_KICK_DEG)
+			events.append(["drift_flip", drift_dir])
 		var s := steer * drift_dir
 		var rate := T.DRIFT_TURN_RATE
 		if s > 0.0:
@@ -246,10 +251,14 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 		var diff := wrapf(heading - vang, -PI, PI)
 		vang += diff * (1.0 - exp(-T.DRIFT_GRIP * DT))
 		var target := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * (T.TURBO_MULT if turbo > 0.0 else 1.0)
+		var cap: float = max(target, T.MAX_SPEED * T.DRIFT_MAX_FRAC)
 		if throttle > 0.0 and spd < target:
 			spd = min(target, spd + T.DRIFT_ACCEL * throttle * DT)
-		elif throttle > 0.0:
-			spd = max(target, spd * exp(-6.0 * DT))
+		elif throttle > 0.0 and spd < cap and drift_ticks * DT >= T.DRIFT_BUILD_DELAY:
+			# holding a drift keeps building speed: the fast way through a turn
+			spd = min(cap, spd + T.DRIFT_BUILD * throttle * DT)
+		elif throttle > 0.0 and spd > cap:
+			spd = max(cap, spd * exp(-6.0 * DT))
 		else:
 			spd *= exp(-T.DRIFT_DRAG * DT)
 		spd = max(0.0, spd - T.BRAKE * 0.5 * brake * DT)
@@ -278,7 +287,7 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 		elif throttle > 0.0:
 			var cap := T.MAX_SPEED * (T.TURBO_MULT if turbo > 0.0 else 1.0)
 			var a := T.ACCEL * throttle * (1.0 - T.ACCEL_TAPER * clampf(fspeed / T.MAX_SPEED, 0.0, 1.0))
-			fspeed = min(cap, fspeed + a * DT) if fspeed < cap else max(cap, fspeed * exp(-6.0 * DT))
+			fspeed = min(cap, fspeed + a * DT) if fspeed < cap else max(cap, fspeed * exp(-T.OVERSPEED_DRAG * DT))
 		else:
 			fspeed *= exp(-T.COAST_DRAG * DT)
 			if absf(fspeed) < 2.0:
@@ -297,10 +306,10 @@ func _launch() -> void:
 	jump_buffer = 0
 	airborne = true
 	air_ticks = 0
-	air_dir = drift_dir
-	air_turn = deg_to_rad(T.HOP_CURVE_DEG) * drift_dir
+	air_dir = drift_dir if drifting else 0
+	air_turn = deg_to_rad(T.HOP_CURVE_DEG) * air_dir
 	air_nudge = 0.0
-	turbo_charged = drift_ticks * DT >= T.TURBO_DRIFT_TIME
+	turbo_charged = drifting and drift_ticks * DT >= T.TURBO_DRIFT_TIME
 	queued_dir = 0
 	drifting = false
 	off_road_ticks = 0

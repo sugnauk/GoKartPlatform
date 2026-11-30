@@ -26,6 +26,12 @@ static var DRIFT_TURN_WIDE := 2.3      # ... counter-steering
 static var DRIFT_GRIP := 9.0           # how fast travel direction chases the nose (1/s)
 static var DRIFT_SPEED_FRAC := 1.0     # throttle holds drift speed at this fraction of MAX
 static var DRIFT_ACCEL := 380.0
+static var DRIFT_FLIP_STEER := 0.6     # steering this hard against the drift flips it to the other side
+static var DRIFT_FLIP_KICK_DEG := 8.0  # nose swing when the drift flips
+static var DRIFT_BUILD_DELAY := 0.35   # speed only starts building after holding a drift this long (s)
+static var DRIFT_BUILD := 45.0         # while drifting on throttle, speed keeps building (u/s^2)...
+static var DRIFT_MAX_FRAC := 1.30      # ...up to this fraction of MAX_SPEED (drifting is the fast way round)
+static var OVERSPEED_DRAG := 0.9       # how fast extra drift speed bleeds off when grip driving (1/s)
 static var DRIFT_DRAG := 0.5           # off-throttle decay while drifting (1/s)
 
 # --- Hop -----------------------------------------------------------------

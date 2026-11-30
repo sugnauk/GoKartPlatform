@@ -209,6 +209,9 @@ func _handle_events() -> void:
 			"drift":
 				Sfx.play("skid", randf_range(0.9, 1.1))
 				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 4, Color("#b9b5c9"), 30.0, 20.0)
+			"drift_flip":
+				Sfx.play("skid", randf_range(1.05, 1.2))
+				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 5, Color("#d9d6e6"), 35.0, 20.0)
 			"hop":
 				Sfx.play("hop")
 				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 5, Color("#d9d4e8"), 40.0, 30.0)

@@ -37,7 +37,8 @@ Useful launch flags (after `--`): `--stage=4` jumps straight into a stage, `--ed
 | Retry      | R                   | North face button   |
 | Menu/back  | Esc                 | East button / Start |
 
-How to play: hold **Drift** and steer to slide. Tap **Jump** mid-slide to hop. The hop takes off along
+How to play: hold **Drift** and steer to slide. Steer the other way while still holding Drift to flip the slide to that side.
+The longer you hold a drift, the faster you go (the fast way through turns). Tap **Jump** mid-slide to hop. The hop takes off along
 your actual travel direction and curves 12° toward the drift side. While in the air, hold Drift and steer to
 queue the next drift, which starts the moment you touch down.
 
@@ -129,7 +130,7 @@ it needs no special server headers. `docs/.gdignore` stops Godot importing the b
 godot --headless --path . -s tests/sim_tests.gd
 ```
 
-This runs 54 checks against the real simulation:
+This runs 58 checks against the real simulation:
 - jump rules (fresh press, drift-before-jump on the same tick)
 - mirrored ±12° hops, and different takeoff directions at different points in a drift
 - the queued drift starting on the touchdown tick without changing the current hop's curve
@@ -167,6 +168,9 @@ Simulation runs at a fixed 120 Hz with collision sub-steps of 3 u or less.
 | `DRIFT_TURN_RATE` / `TIGHT` / `WIDE` | 3.2 / 4.0 / 2.3 rad/s | Steadier arcs, about a 47 u radius, so a half-donut fits on a 58 u pad |
 | `DRIFT_GRIP` | 9 /s | Less lag between nose and travel, so the drift goes where it points |
 | `DRIFT_SPEED_FRAC` | 1.0 | A drift keeps full speed, so every hop from a drift has full reach |
+| `DRIFT_BUILD` / `DRIFT_BUILD_DELAY` / `DRIFT_MAX_FRAC` | 45 u/s² / 0.35 s / 1.3 | Hold a drift past 0.35 s and it keeps gaining speed, up to 30% over top speed, so drifting is the fast way through turns. A 90° turn takes 0.48 s drifting versus 0.69 s with normal steering. Quick flicks don't build, so hop chains stay predictable |
+| `OVERSPEED_DRAG` | 0.9 /s | Extra drift speed bleeds off gently after the drift, so it carries into the next straight or hop |
+| `DRIFT_FLIP_STEER` / `DRIFT_FLIP_KICK_DEG` | 0.6 / 8° | Steering firmly the other way mid-drift flips the slide to that side, keeping speed and charge. A light counter-steer just widens the arc |
 | `DRIFT_ENTRY_KICK_DEG` | 5° | A calmer drift entry that's still visible |
 | `HOP_TIME` | **0.33 s** (from 0.25) | Gives about 59 u at drift speed (180 u/s), enough to clear a visible gap off a half-donut pad |
 | `HOP_HEIGHT` | 22 u | Clears spikes (6 u), cones (8 u) and sweepers (9 u) for most of the arc |
