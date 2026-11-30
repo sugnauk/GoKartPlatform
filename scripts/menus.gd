@@ -85,7 +85,8 @@ static func title(main: Node) -> Control:
 	_button(vb, "Stage select", func(): main.show_select())
 	_button(vb, "Custom levels", func(): main.show_custom())
 	_button(vb, "Level editor", func(): main.show_editor({}))
-	_button(vb, "Quit", func(): main.get_tree().quit())
+	if not OS.has_feature("web"):
+		_button(vb, "Quit", func(): main.get_tree().quit())
 	_label(root, "Steer A/D   Accelerate W   Brake S   Drift Shift   Jump Space   Retry R\nPad: stick, RT, LT, RB, (A), (Y)", 18, Color("#9a98b5"), Vector2(80, 620))
 	first.call_deferred("grab_focus")
 	return root

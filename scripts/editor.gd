@@ -122,7 +122,8 @@ func _build_ui() -> void:
 	_btn(hb, "Test (F5)", _test, "Play this level right now (Esc returns here)")
 	_btn(hb, "Export code", _export, "Copy a share code to the clipboard")
 	_btn(hb, "Import code", _show_import, "Paste a share code or level JSON")
-	_btn(hb, "Open folder", func(): DirAccess.make_dir_recursive_absolute(LevelIO.USER_DIR); OS.shell_open(ProjectSettings.globalize_path(LevelIO.USER_DIR)), "Open the folder with saved level files")
+	if not OS.has_feature("web"):
+		_btn(hb, "Open folder", func(): DirAccess.make_dir_recursive_absolute(LevelIO.USER_DIR); OS.shell_open(ProjectSettings.globalize_path(LevelIO.USER_DIR)), "Open the folder with saved level files")
 	_btn(hb, "Help", _show_help, "Controls and tips")
 	_btn(hb, "Exit", func(): main.show_title(), "Back to the title screen")
 
@@ -739,7 +740,7 @@ func _export() -> void:
 	_save()
 	var code := LevelIO.to_code(level)
 	DisplayServer.clipboard_set(code)
-	_text_dialog("Share code", "Copied to the clipboard. Paste this code to share \"%s\":" % level["name"], code, false)
+	_text_dialog("Share code", ("Copied to the clipboard (if your browser blocked that, select the text below and press Ctrl+C). " if OS.has_feature("web") else "Copied to the clipboard. ") + "Paste this code to share \"%s\":" % level["name"], code, false)
 
 func _show_import() -> void:
 	_text_dialog("Import level", "Paste a level code (DJK1:...) or level JSON, then press Import.", "", true)

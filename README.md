@@ -7,6 +7,12 @@ shareable level codes**.
 
 Built with **Godot 4.3** (GDScript, pure 2D, GL Compatibility renderer). It has no external assets.
 
+## Play online
+
+**https://sugnauk.github.io/gokartplatform/** — runs in a desktop browser (Chrome, Edge or Firefox), keyboard or
+gamepad. Click the page once so it gets keyboard focus and sound. Personal bests and editor levels are kept in the
+browser's storage.
+
 ## Run it
 
 1. Install [Godot 4.3](https://godotengine.org/download) (standard build, not .NET). Any 4.3+ 4.x should work.
@@ -68,6 +74,18 @@ Open **Level editor** from the title screen.
 **To send me a level:** paste the `DJK1:` code, or attach the `.json` file, in a message. To add a shared
 level to the game, drop its `.json` into `levels/bonus/`. It then shows up under Custom levels.
 Promoting a level to a main stage means adding its path to `LevelIO.BUILTIN` in `scripts/level_io.gd`.
+
+## Rebuild the web version (GitHub Pages serves `/docs`)
+
+Install the Godot 4.3 export templates (Editor → Manage Export Templates, or extract
+`web_nothreads_release.zip` into `~/.local/share/godot/export_templates/4.3.stable/`), then:
+
+```bash
+godot --headless --path . --export-release "Web" docs/index.html
+```
+
+Commit the updated `docs/` folder and push; Pages updates within a minute or two. The preset is single-threaded so
+it needs no special server headers. `docs/.gdignore` stops Godot importing the build back into the project.
 
 ## Verification
 
