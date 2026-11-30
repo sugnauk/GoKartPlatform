@@ -797,6 +797,9 @@ func _show_load() -> void:
 		var lv := LevelIO.load_builtin(i)
 		il.add_item("Stage %d: %s (built-in)" % [i + 1, lv.get("name", "?")])
 		paths.append(LevelIO.BUILTIN[i])
+	for p in LevelIO.list_bonus():
+		il.add_item("Bonus: " + p.get_file())
+		paths.append(p)
 	for p in LevelIO.list_user():
 		il.add_item(p.get_file())
 		paths.append(p)

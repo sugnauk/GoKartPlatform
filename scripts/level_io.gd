@@ -182,6 +182,18 @@ static func save_user(level: Dictionary) -> String:
 		f.store_string(to_json(level))
 	return path
 
+## Shared levels added to the game itself (drop .json files in res://levels/bonus).
+static func list_bonus() -> Array:
+	var out := []
+	var d := DirAccess.open("res://levels/bonus")
+	if d == null:
+		return out
+	for fn in d.get_files():
+		if fn.ends_with(".json"):
+			out.append("res://levels/bonus/" + fn)
+	out.sort()
+	return out
+
 static func list_user() -> Array:
 	var out := []
 	var d := DirAccess.open(USER_DIR)

@@ -140,12 +140,12 @@ static func custom_list(main: Node) -> Control:
 	vb.add_theme_constant_override("separation", 8)
 	scroll.add_child(vb)
 	var first: Button = null
-	for path in LevelIO.list_user():
+	for path in LevelIO.list_bonus() + LevelIO.list_user():
 		var lv := LevelIO.load_file(path)
 		if lv.is_empty():
 			continue
 		var best := Save.get_best(LevelIO.key_for(lv))
-		var txt := str(lv.get("name", path.get_file()))
+		var txt := ("Bonus: " if path.begins_with("res://") else "") + str(lv.get("name", path.get_file()))
 		if not best.is_empty():
 			txt += "    best %s   %d pts" % [_fmt(best["time"]), best["score"]]
 		var b := _button(vb, txt, func(): main.play_custom(lv))
