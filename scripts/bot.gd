@@ -62,7 +62,8 @@ func next_input(s: Sim) -> Dictionary:
 			queued = 0
 			if s.drifting or sub > 0:
 				sub += 1
-				var trav := rad_to_deg(s.vel.angle())
+				# hop steps aim with the nose (that's where the hop goes); turns follow travel
+				var trav := rad_to_deg(s.heading if (st.get("hop", true) and T.HOP_ALONG_NOSE) else s.vel.angle())
 				trav_u += _ang(trav, trav_prev)
 				trav_prev = trav
 				var rem := (float(st["to"]) - trav_u) * dir
@@ -89,7 +90,7 @@ func next_input(s: Sim) -> Dictionary:
 					inp["throttle"] = 0.0
 				return inp
 			sub = 1
-			trav_prev = rad_to_deg(s.vel.angle())
+			trav_prev = rad_to_deg(s.heading if (st.get("hop", true) and T.HOP_ALONG_NOSE) else s.vel.angle())
 			trav_u = trav_prev
 			# keep the unwrapped angle so the remaining turn (in drift direction) is in (-90, 270]
 			while (float(st["to"]) - trav_u) * dir > 270.0:

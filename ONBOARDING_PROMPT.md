@@ -100,7 +100,7 @@ godot --headless --path . --editor --quit
 ```
 
 Then:
-- **`tests/sim_tests.gd`**: 58 headless checks covering the rules, determinism, codes, records and every stage's
+- **`tests/sim_tests.gd`**: 59 headless checks covering the rules, determinism, codes, records and every stage's
   recorded solution.
 
 ```bash
@@ -152,6 +152,12 @@ gh api repos/sugnauk/GoKartPlatform/actions/runs
 - **Camera:** a fixed camera made steering feel flipped when facing down or left. A rotating chase camera fixed that
   but didn't feel like a platformer. The owner chose **vertical climbs with an upright scrolling camera**. Keep
   stages climbing upward.
+- **Control feel (latest):** the owner found it difficult and frustrating, and wants to feel in control and rewarded
+  for precision. So: hops launch along the nose (`HOP_ALONG_NOSE`), the landing marker is always on, landings within
+  `LAND_ASSIST` of road are nudged on, coyote and jump-buffer windows are larger, and drift speed build is capped at
+  +15% with a HUD speed meter. Maps should mix Trackmania-style sections (speed sections with boost strips and speed
+  gaps, tower-climb puzzles, technical hazard sections) on a clear difficulty curve. The bot measures hop steps by
+  heading when `HOP_ALONG_NOSE` is on.
 - **Jump distance:** the owner likes that holding a drift longer gives a bigger jump. Don't remove it. The owner also asked for drift speed build-up (for speedruns) and steer-to-flip drifts.
 - **Performance:** web performance matters. The owner reported lag and a slow timer, both fixed by the static cache
   and by not pausing the simulation on cones. The timer counts simulated time, so anything that stalls the sim, or

@@ -42,6 +42,10 @@ var ghost_tick := 0
 var replay: Array = []            # Sims replaying every attempt after a clear
 var replay_tick := 0
 var lbl_deaths: Label
+var speed_bg: ColorRect
+var speed_fill: ColorRect
+var speed_mark: ColorRect
+var lbl_speed: Label
 var assist := false
 
 func setup(m: Node, lv: Dictionary, i: int, eds) -> void:
@@ -108,6 +112,22 @@ func _build_hud() -> void:
 	lbl_prompt = _label("", 24, Vector2(0, 6), Color("#fff3c4"))
 	lbl_prompt.size = Vector2(1280, 40)
 	lbl_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# speed meter: fills to top speed, then turns gold as drifting builds extra speed
+	speed_bg = ColorRect.new()
+	speed_bg.color = Color(0.05, 0.04, 0.1, 0.7)
+	speed_bg.position = Vector2(16, 656)
+	speed_bg.size = Vector2(220, 14)
+	add_child(speed_bg)
+	speed_fill = ColorRect.new()
+	speed_fill.position = Vector2(18, 658)
+	speed_fill.size = Vector2(0, 10)
+	add_child(speed_fill)
+	speed_mark = ColorRect.new()
+	speed_mark.color = Color(1, 1, 1, 0.6)
+	speed_mark.size = Vector2(2, 14)
+	speed_mark.position = Vector2(16 + 216.0 / T.DRIFT_MAX_FRAC, 656)
+	add_child(speed_mark)
+	lbl_speed = _label("", 16, Vector2(244, 650), Color("#cfe9ff"))
 	lbl_deaths = _label("", 18, Vector2(1000, 38), Color("#b6b3d6"))
 	lbl_deaths.size = Vector2(264, 24)
 	lbl_deaths.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -287,6 +307,11 @@ func _perf(delta: float) -> void:
 func _process(delta: float) -> void:
 	_perf(delta)
 	lbl_time.text = _fmt(sim.time)
+	var frac: float = clampf(sim.speed() / (T.MAX_SPEED * T.DRIFT_MAX_FRAC), 0.0, 1.0)
+	speed_fill.size.x = 216.0 * frac
+	var over := sim.speed() > T.MAX_SPEED + 1.0
+	speed_fill.color = Color("#ffd166") if over else Color("#4fd1c5")
+	lbl_speed.text = ("BOOST %d" % int(sim.speed())) if over else ("%d" % int(sim.speed()))
 	var tot := sim.cones_total()
 	lbl_cones.text = ("Cones %d/%d   %d pts" % [sim.cones_hit, tot, sim.score]) if tot > 0 else ""
 	var prompt := ""

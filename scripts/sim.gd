@@ -35,6 +35,7 @@ var jump_buffer := 0
 var off_road_ticks := 0
 var steer_in := 0.0
 var turbo := 0.0            # remaining mini-turbo time
+var turbo_mult := 1.1       # speed cap multiplier of the current turbo
 var turbo_charged := false  # hop came from a long drift
 var air_nudge := 0.0        # accumulated airborne nudge (rad)
 var recover := 0.0          # remaining post-drift grip blend
@@ -116,6 +117,7 @@ func reset() -> void:
 	drift_dir = 0
 	drift_ticks = 0
 	turbo = 0.0
+	turbo_mult = T.TURBO_MULT
 	turbo_charged = false
 	air_nudge = 0.0
 	recover = 0.0
@@ -250,7 +252,7 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 		var vang := vel.angle()
 		var diff := wrapf(heading - vang, -PI, PI)
 		vang += diff * (1.0 - exp(-T.DRIFT_GRIP * DT))
-		var target := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * (T.TURBO_MULT if turbo > 0.0 else 1.0)
+		var target := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * (turbo_mult if turbo > 0.0 else 1.0)
 		var cap: float = max(target, T.MAX_SPEED * T.DRIFT_MAX_FRAC)
 		if throttle > 0.0 and spd < target:
 			spd = min(target, spd + T.DRIFT_ACCEL * throttle * DT)
@@ -285,7 +287,7 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 			else:
 				fspeed = max(-T.REVERSE_MAX, fspeed - T.REVERSE_ACCEL * brake * DT)
 		elif throttle > 0.0:
-			var cap := T.MAX_SPEED * (T.TURBO_MULT if turbo > 0.0 else 1.0)
+			var cap := T.MAX_SPEED * (turbo_mult if turbo > 0.0 else 1.0)
 			var a := T.ACCEL * throttle * (1.0 - T.ACCEL_TAPER * clampf(fspeed / T.MAX_SPEED, 0.0, 1.0))
 			fspeed = min(cap, fspeed + a * DT) if fspeed < cap else max(cap, fspeed * exp(-T.OVERSPEED_DRAG * DT))
 		else:
@@ -309,6 +311,9 @@ func _launch() -> void:
 	air_dir = drift_dir if drifting else 0
 	air_turn = deg_to_rad(T.HOP_CURVE_DEG) * air_dir
 	air_nudge = 0.0
+	if T.HOP_ALONG_NOSE:
+		# what you see is where you go: launch along the nose, keeping speed
+		vel = Vector2.from_angle(heading) * vel.length()
 	turbo_charged = drifting and drift_ticks * DT >= T.TURBO_DRIFT_TIME
 	queued_dir = 0
 	drifting = false
@@ -347,7 +352,7 @@ func _air_step(steer: float, drift: bool) -> void:
 func _land(drift: bool) -> void:
 	airborne = false
 	z = 0.0
-	if not _supported():
+	if not _supported() and not _land_assist():
 		_fall()
 		return
 	events.append(["land", queued_dir])
@@ -367,8 +372,8 @@ func _touch_ground() -> void:
 			rd["touch"] = clock
 			events.append(["crumble_start", rd["box"].get_center()])
 	for b in boosts:
-		if turbo < T.TURBO_TIME * 0.5 and Geom.point_hits(pos, b["poly"], b["box"], 0.0):
-			_start_turbo()
+		if turbo < T.BOOST_TIME * 0.5 and Geom.point_hits(pos, b["poly"], b["box"], 0.0):
+			_start_turbo(T.BOOST_MULT, T.BOOST_TIME)
 
 func _update_crumble() -> void:
 	for rd in roads:
@@ -376,9 +381,37 @@ func _update_crumble() -> void:
 			rd["gone"] = true
 			events.append(["crumble", rd["box"].get_center()])
 
-func _start_turbo() -> void:
-	turbo = T.TURBO_TIME
-	vel = vel.normalized() * max(vel.length(), T.MAX_SPEED * T.TURBO_MULT)
+## A landing just off the edge is nudged onto the nearest road instead of falling.
+func _land_assist() -> bool:
+	if T.LAND_ASSIST <= 0.0:
+		return false
+	var best := INF
+	var best_p := pos
+	for rd in roads:
+		if rd["gone"] or not rd["box"].grow(T.LAND_ASSIST + 8.0).has_point(pos):
+			continue
+		var poly: PackedVector2Array = rd["poly"]
+		for k in poly.size():
+			var c := Geometry2D.get_closest_point_to_segment(pos, poly[k], poly[(k + 1) % poly.size()])
+			var dd := pos.distance_to(c)
+			if dd < best:
+				best = dd
+				best_p = c
+	if best > T.LAND_ASSIST:
+		return false
+	var dir := (best_p - pos).normalized() if best > 0.01 else Vector2.ZERO
+	for inset in [3.0, 5.0, 7.0]:
+		var cand: Vector2 = best_p + dir * inset
+		if supported_at(cand, heading):
+			pos = cand
+			events.append(["assist", pos])
+			return true
+	return false
+
+func _start_turbo(mult := -1.0, time := -1.0) -> void:
+	turbo_mult = T.TURBO_MULT if mult < 0.0 else mult
+	turbo = T.TURBO_TIME if time < 0.0 else time
+	vel = vel.normalized() * max(vel.length(), T.MAX_SPEED * turbo_mult)
 	events.append(["turbo", 0])
 
 func _move() -> void:
@@ -454,6 +487,8 @@ func predict_hop() -> Dictionary:
 		return {}
 	var p := pos
 	var v := vel
+	if not airborne and T.HOP_ALONG_NOSE:
+		v = Vector2.from_angle(heading) * vel.length()
 	var pts := []
 	while k < n:
 		k += 1

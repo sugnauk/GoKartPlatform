@@ -30,7 +30,7 @@ static var DRIFT_FLIP_STEER := 0.6     # steering this hard against the drift fl
 static var DRIFT_FLIP_KICK_DEG := 8.0  # nose swing when the drift flips
 static var DRIFT_BUILD_DELAY := 0.35   # speed only starts building after holding a drift this long (s)
 static var DRIFT_BUILD := 45.0         # while drifting on throttle, speed keeps building (u/s^2)...
-static var DRIFT_MAX_FRAC := 1.30      # ...up to this fraction of MAX_SPEED (drifting is the fast way round)
+static var DRIFT_MAX_FRAC := 1.15      # ...up to this fraction of MAX_SPEED (drifting is the fast way round)
 static var OVERSPEED_DRAG := 0.9       # how fast extra drift speed bleeds off when grip driving (1/s)
 static var DRIFT_DRAG := 0.5           # off-throttle decay while drifting (1/s)
 
@@ -39,12 +39,16 @@ static var HOP_TIME := 0.33            # fixed airtime (s); 40 ticks
 static var HOP_HEIGHT := 22.0          # apex height (u)
 static var HOP_CURVE_DEG := 12.0       # total airborne turn toward drift side
 static var AIR_ALIGN := 0.12            # per-tick nose-to-travel alignment while airborne
-static var JUMP_BUFFER_TICKS := 4      # fresh press remembered this many ticks
-static var COYOTE_TICKS := 3           # drift-hop still allowed this many ticks after losing road
+static var JUMP_BUFFER_TICKS := 7      # fresh press remembered this many ticks
+static var COYOTE_TICKS := 6           # drift-hop still allowed this many ticks after losing road
+static var LAND_ASSIST := 6.0          # a landing this close to road is nudged onto it instead of falling (u)
+static var HOP_ALONG_NOSE := true      # the hop launches where the kart points, not along the slide
 
 # --- Feel extras ---------------------------------------------------------
 static var TURBO_MULT := 1.10          # mini-turbo speed cap multiplier
 static var TURBO_TIME := 0.35          # mini-turbo duration (s)
+static var BOOST_MULT := 1.35          # boost strips: speed burst for speed sections
+static var BOOST_TIME := 0.6
 static var TURBO_DRIFT_TIME := 0.45    # a drift held this long charges a turbo for the next landing
 static var AIR_NUDGE_DEG := 2.5        # extra airborne steer (steer without Drift); 0 disables
 static var DRIFT_RECOVER_TIME := 0.10  # grip blends back over this time after a drift ends

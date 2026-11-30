@@ -12,7 +12,7 @@ const REBINDABLE := ["steer_left", "steer_right", "accelerate", "brake", "drift"
 var cfg := ConfigFile.new()
 var defaults := {
 	"camera": "climb",    # climb (upright, scrolls with the kart) / chase (turns with the kart) / fixed
-	"preview": "early",   # takeoff preview: on / early (stages 1-2 and the editor) / off
+	"preview": "on",      # takeoff preview: on / early (stages 1-2 and the editor) / off
 	"shake": true,
 	"hitstop": true,
 	"music": 0.6,
@@ -49,9 +49,10 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(music_bus, linear_to_db(max(0.0001, float(get_opt("music")))))
 	AudioServer.set_bus_volume_db(sfx_bus, linear_to_db(max(0.0001, float(get_opt("sfx")))))
 	var assist: bool = get_opt("assist")
-	T.JUMP_BUFFER_TICKS = 8 if assist else 4
-	T.COYOTE_TICKS = 6 if assist else 3
+	T.JUMP_BUFFER_TICKS = 10 if assist else 7
+	T.COYOTE_TICKS = 9 if assist else 6
 	T.EDGE_TOLERANCE = 3.0 if assist else 2.0
+	T.LAND_ASSIST = 9.0 if assist else 6.0
 	Engine.time_scale = 0.85 if assist else 1.0
 	apply_binds()
 

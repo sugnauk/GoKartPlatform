@@ -37,7 +37,10 @@ Useful launch flags (after `--`): `--stage=4` jumps straight into a stage, `--ed
 | Retry      | R                   | North face button   |
 | Menu/back  | Esc                 | East button / Start |
 
-How to play: hold **Drift** and steer to slide. Steer the other way while still holding Drift to flip the slide to that side.
+How to play: hold **Drift** and steer to slide. The hop launches where the kart's nose points, and a landing
+marker always shows where you'll land (green = safe, red = gap or spikes). Landings a few units short of the road
+are nudged onto it.
+Hold **Drift** and steer to slide. Steer the other way while still holding Drift to flip the slide to that side.
 The longer you hold a drift, the faster you go (the fast way through turns). Tap **Jump** mid-slide to hop. The hop takes off along
 your actual travel direction and curves 12° toward the drift side. While in the air, hold Drift and steer to
 queue the next drift, which starts the moment you touch down.
@@ -50,8 +53,8 @@ queue the next drift, which starts the moment you touch down.
 | 2 | Broken Bend | A zigzag climb: big spiked corners left and right, with drift-hops onto offset landings in between | 7.9 s | 7.9 s |
 | 3 | Switchback | Right-left-right hop chains straight up the screen | 7.6 s | 7.6 s |
 | 4 | Half Donut | Pairs of half-donuts: swing round a spiked pad, hop across, and the next pad swings you back up | 10.7 s | 10.7 s |
-| 5 | Road Crew | A sweeper on the first takeoff (hop it and the gap, or time it from the wide runway), then two sweeper crossings higher up | 5.3 s | 5.3 s |
-| 6 | Emergency Stop | Hop chain, a traffic-island half-donut pair, past a sweeper, then up onto the big red button under the machine | 7.4 s | 7.4 s |
+| 5 | Road Crew | Speed section: hit the boost strip and clear a speed gap, then sweeper timing up the climb | 5.3 s | 5.3 s |
+| 6 | Emergency Stop | Speed gap, hop chain, a traffic-island half-donut pair, past a sweeper, then up onto the big red button under the machine | 7.4 s | 7.4 s |
 | ★ | Detour (bonus) | Boost strip, crumbling landings and a swinging sweeper arm as a climb. Unlocks when you collect every cone in stages 1–6 | 6.7 s | 6.7 s |
 | ★ | Loop the Block (community) | A player-made loop with a spike-split top section and a spinning arm. In Custom levels | 4.7 s | — |
 
@@ -130,7 +133,7 @@ it needs no special server headers. `docs/.gdignore` stops Godot importing the b
 godot --headless --path . -s tests/sim_tests.gd
 ```
 
-This runs 58 checks against the real simulation:
+This runs 59 checks against the real simulation:
 - jump rules (fresh press, drift-before-jump on the same tick)
 - mirrored ±12° hops, and different takeoff directions at different points in a drift
 - the queued drift starting on the touchdown tick without changing the current hop's curve
@@ -168,7 +171,7 @@ Simulation runs at a fixed 120 Hz with collision sub-steps of 3 u or less.
 | `DRIFT_TURN_RATE` / `TIGHT` / `WIDE` | 3.2 / 4.0 / 2.3 rad/s | Steadier arcs, about a 47 u radius, so a half-donut fits on a 58 u pad |
 | `DRIFT_GRIP` | 9 /s | Less lag between nose and travel, so the drift goes where it points |
 | `DRIFT_SPEED_FRAC` | 1.0 | A drift keeps full speed, so every hop from a drift has full reach |
-| `DRIFT_BUILD` / `DRIFT_BUILD_DELAY` / `DRIFT_MAX_FRAC` | 45 u/s² / 0.35 s / 1.3 | Hold a drift past 0.35 s and it keeps gaining speed, up to 30% over top speed, so drifting is the fast way through turns. A 90° turn takes 0.48 s drifting versus 0.69 s with normal steering. Quick flicks don't build, so hop chains stay predictable |
+| `DRIFT_BUILD` / `DRIFT_BUILD_DELAY` / `DRIFT_MAX_FRAC` | 45 u/s² / 0.35 s / 1.15 | Hold a drift past 0.35 s and it keeps gaining speed, up to 15% over top speed (shown on the speed meter), so drifting is the fast way through turns. A 90° turn takes 0.48 s drifting versus 0.69 s with normal steering. Quick flicks don't build, so hop chains stay predictable |
 | `OVERSPEED_DRAG` | 0.9 /s | Extra drift speed bleeds off gently after the drift, so it carries into the next straight or hop |
 | `DRIFT_FLIP_STEER` / `DRIFT_FLIP_KICK_DEG` | 0.6 / 8° | Steering firmly the other way mid-drift flips the slide to that side, keeping speed and charge. A light counter-steer just widens the arc |
 | `DRIFT_ENTRY_KICK_DEG` | 5° | A calmer drift entry that's still visible |
@@ -176,7 +179,10 @@ Simulation runs at a fixed 120 Hz with collision sub-steps of 3 u or less.
 | `HOP_HEIGHT` | 22 u | Clears spikes (6 u), cones (8 u) and sweepers (9 u) for most of the arc |
 | `HOP_CURVE_DEG` | 12° | Unchanged. Locked at takeoff, applied evenly through the hop |
 | `AIR_ALIGN` | 0.12 per tick | The nose swings to the travel direction in the air, so landings continue along the arc |
-| `JUMP_BUFFER_TICKS` / `COYOTE_TICKS` | 4 / 3 | A slightly early press, or a press just after the edge, still counts |
+| `JUMP_BUFFER_TICKS` / `COYOTE_TICKS` | 7 / 6 | A slightly early press, or a press just after the edge, still counts |
+| `HOP_ALONG_NOSE` | true | The hop launches where the kart points, not along the slide, so what you see is where you go |
+| `LAND_ASSIST` | 6 u | A landing this close to road is nudged onto it instead of falling |
+| `BOOST_MULT` / `BOOST_TIME` | 1.35 / 0.6 s | Boost strips power the speed sections: a boosted hop flies about 80 u against 58 u normally, so speed gaps need a boost |
 | `KART_HIT_R` / `EDGE_TOLERANCE` | 3 u / 2 u | The hitbox matches the visible kart, with a small consistent grace on road edges |
 | `TURBO_MULT` / `TURBO_TIME` / `TURBO_DRIFT_TIME` | 1.10 / 0.35 s / 0.45 s | Longer drifts and chained landings give a little more speed, so a bigger jump. Stages are laid out with it |
 | `AIR_NUDGE_DEG` | 2.5° | Steer without Drift in the air for a tiny correction. The locked 12° curve is unchanged |

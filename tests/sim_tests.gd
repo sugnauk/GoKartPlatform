@@ -143,7 +143,7 @@ func _init() -> void:
 	print("Determinism and reset")
 	var lv5 := LevelIO.load_builtin(4)
 	var sols := Solutions.load_all()
-	var ins := Solutions.expand(sols["05_road_crew"]["fast"])
+	var ins := Solutions.expand(sols["05_road_crew"]["main"])
 	var d1 := Sim.new(lv5)
 	for inp in ins: d1.step(inp)
 	var d2 := Sim.new(lv5)
@@ -234,6 +234,29 @@ func _init() -> void:
 	run(full, [[40, "W"], [1, "W"]])
 	var one_tick := rad_to_deg(quick.heading - full.heading)
 	check(one_tick > 0.0 and one_tick < rad_to_deg(T.STEER_RATE * Sim.DT) * 0.5, "Steering eases in rather than snapping to full lock (%.2f deg on the first tick)" % one_tick)
+
+	print("Aim and forgiveness")
+	var nose := Sim.new(flat())
+	run(nose, [[80, "W"], [20, "WRD"]])
+	var head_before := nose.heading
+	run(nose, [[1, "WRDJ"]])
+	check(absf(wrapf(nose.last_takeoff["vel"].angle() - head_before, -PI, PI)) < deg_to_rad(6.0), "The hop launches along the kart's nose (where it points), not the slide")
+	var aprobe := Sim.new(flat())
+	run(aprobe, [[60, "W"], [3, "WRD"], [1, "WRDJ"]])
+	while aprobe.airborne:
+		aprobe.step({"throttle": 1.0})
+	var lp := aprobe.pos
+	var tko: Vector2 = aprobe.last_takeoff["pos"]
+	var edge_lv := {"start": {"x": 0, "y": 0, "angle": 0}, "pieces": [{"type": "rect", "x": (tko.x + 8.0 - 40.0) / 2.0, "y": 0, "w": tko.x + 8.0 + 40.0, "h": 60},
+		{"type": "rect", "x": lp.x + 4.0 + 60.0, "y": lp.y, "w": 120, "h": 60}],
+		"finish": {"type": "rect", "x": lp.x + 110.0, "y": lp.y, "w": 10, "h": 60}, "spikes": [], "sweepers": [], "cones": []}
+	var asg := Sim.new(edge_lv)
+	var assisted := false
+	for inp in Solutions.expand([[60, "W"], [3, "WRD"], [1, "WRDJ"], [60, "W"]]):
+		asg.step(inp)
+		for e in asg.events:
+			if e[0] == "assist": assisted = true
+	check(assisted and asg.state != Sim.FELL, "A landing a few units short of the road is nudged onto it")
 
 	print("Drift flip and speed build")
 	var fl := Sim.new(flat())

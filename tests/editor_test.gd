@@ -73,7 +73,7 @@ func _run() -> void:
 	check(code.begins_with("DJK1:") and code.length() < 2000, "Export produces a compact share code (%d chars)" % code.length())
 	var back := LevelIO.parse_any(code)
 	check(back.has("level") and back["level"]["pieces"].size() == 2, "The share code imports back")
-	var r := Bot.run(back["level"], [{"go": [236, 300]}, {"drift": 1, "to": 4}, {"go": [400, 300]}])
+	var r := Bot.run(back["level"], [{"go": [236, 300]}, {"drift": 1, "to": 6, "queue": -1}, {"drift": -1, "to": -4, "hop": false}, {"go": [400, 300]}])
 	check(r["state"] == Sim.CLEARED, "The editor-built level is clearable (%.2f s, %d/%d cones)" % [r["time"], r["cones"], r["total"]])
 	await RenderingServer.frame_post_draw
 	var out := OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else "user://"
