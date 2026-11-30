@@ -45,15 +45,18 @@ queue the next drift, which starts the moment you touch down.
 
 | # | Stage | What it teaches | Scripted clean run | Gold |
 |---|-------|-----------------|------------------|------|
-| 1 | Last Lap | Take a forgiving corner, then drift and hop the inside kerb onto the finish apron (tutorial prompts) | 2.0 s | 2.0 s |
-| 2 | Broken Bend | Two spiked bends: drift round them wide, or cut across and hop to the offset landings | 3.4 s wide / 2.9 s cut | 2.9 s |
-| 3 | Switchback | Right, left, right chain, a drift U-turn, then a shorter left-right chain back | 3.9 s | 3.9 s |
-| 4 | Half Donut | Two half-donuts round spiked pads, each ending in a hop to the next strip | 4.4 s | 4.4 s |
-| 5 | Road Crew | Hop a sweeper and the gap in one jump (fast) or take the wide line for cones, then a second sweeper | 3.8 s fast / 4.1 s wide | 3.8 s |
-| 6 | Emergency Stop | Chain onto a spiked traffic island, half-donut, past a sweeper, and land on the big red button | 3.6 s | 3.6 s |
-| ★ | Detour (bonus) | Boost strip, crumbling landings and a swinging sweeper arm. Unlocks when you collect every cone in stages 1–6 | 3.6 s | 3.4 s |
+| 1 | Last Lap | Take a forgiving corner, then drift and hop the inside kerb onto the finish apron (tutorial prompts) | 3.7 s | 3.7 s |
+| 2 | Broken Bend | Four big spiked corners: drift round them, with drift-hops onto offset landings in between | 6.5 s | 6.4 s |
+| 3 | Switchback | Four columns of right-left-right hop chains linked by drift U-turns | 8.6 s | 8.6 s |
+| 4 | Half Donut | Four alternating half-donuts round spiked pads, each ending in a hop | 7.5 s | 7.5 s |
+| 5 | Road Crew | A sweeper on the first takeoff (hop it and the gap, or time it from the wide runway), then two crossing sweepers | 4.8 s | 4.8 s |
+| 6 | Emergency Stop | Chain onto a spiked traffic island, half-donut, past a sweeper, a second island, then land on the big red button | 5.8 s | 5.8 s |
+| ★ | Detour (bonus) | Boost strip, crumbling landings and a swinging sweeper arm. Unlocks when you collect every cone in stages 1–6 | 4.7 s | 4.7 s |
+| ★ | Loop the Block (community) | A player-made loop with a spike-split top section and a spinning arm. In Custom levels | 4.7 s | — |
 
-Every stage fits one fixed camera frame. At this speed that keeps clean runs short, between 2 and 4.5 s.
+The **chase camera** turns with the kart so its direction of travel always points up the screen, and
+left and right always mean screen left and right. A minimap in the corner shows the whole route. Options can
+switch back to the old **fixed** whole-route camera.
 
 ### Feel and features
 - **Mini-turbo:** landing straight into a queued drift, a drift held for 0.45 s or more before the hop, or a boost
@@ -120,7 +123,7 @@ it needs no special server headers. `docs/.gdignore` stops Godot importing the b
 godot --headless --path . -s tests/sim_tests.gd
 ```
 
-This runs 51 checks against the real simulation:
+This runs 53 checks against the real simulation:
 - jump rules (fresh press, drift-before-jump on the same tick)
 - mirrored ±12° hops, and different takeoff directions at different points in a drift
 - the queued drift starting on the touchdown tick without changing the current hop's curve
@@ -146,24 +149,26 @@ takeoff window, allowing the player to correct on the following hops.
 
 ## Handling values (all in `scripts/tuning.gd`)
 
-All values are in plane units (u), where the play area is 496 × 328 u and the kart is 12 × 8 u, and seconds.
+All values are in plane units (u), where levels can be up to 1200 × 1200 u and the kart is 12 × 8 u, and seconds.
 Simulation runs at a fixed 120 Hz with collision sub-steps of 3 u or less.
 
 | Value | Tuned | Why |
 |-------|-------|-----|
-| `MAX_SPEED` / `ACCEL` | 240 u/s, 1000 u/s² | About 0.35 s to top speed, so a short runway is enough |
+| `MAX_SPEED` / `ACCEL` / `BRAKE` | 180 u/s, 620 u/s², 900 u/s² | About 25% slower than the first version. Reaches top speed in about 0.5 s; braking is useful without being abrupt |
+| `COAST_DRAG` | 1.0 /s | Lifting off the throttle doesn't feel like braking |
+| `STEER_RATE` / `STEER_RAMP` | 2.5 rad/s / 0.12 s | Calmer steering that eases in instead of snapping to full lock |
 | `GRIP` | 22 /s | No unwanted sliding outside a drift |
-| `DRIFT_TURN_RATE` / `TIGHT` / `WIDE` | 4.2 / 5.4 / 3.0 rad/s | About a 45 u radius, so 180–200° fits on a 58–62 u pad; a quick flick on a strip still works |
-| `DRIFT_GRIP` | 7 /s | The travel direction lags the nose by about 35°, so the slide reads clearly |
+| `DRIFT_TURN_RATE` / `TIGHT` / `WIDE` | 3.2 / 4.0 / 2.3 rad/s | Steadier arcs, about a 47 u radius, so a half-donut fits on a 58 u pad |
+| `DRIFT_GRIP` | 9 /s | Less lag between nose and travel, so the drift goes where it points |
 | `DRIFT_SPEED_FRAC` | 1.0 | A drift keeps full speed, so every hop from a drift has full reach |
-| `DRIFT_ENTRY_KICK_DEG` | 9° | Drift entry is instant and visible |
-| `HOP_TIME` | **0.33 s** (from 0.25) | At 0.25 s a hop covered only about 55 u, less than the pad radius plus a readable gap, so the half-donut exit could not cross a visible gap. 0.33 s gives about 78 u at drift speed |
+| `DRIFT_ENTRY_KICK_DEG` | 5° | A calmer drift entry that's still visible |
+| `HOP_TIME` | **0.33 s** (from 0.25) | Gives about 59 u at drift speed (180 u/s), enough to clear a visible gap off a half-donut pad |
 | `HOP_HEIGHT` | 22 u | Clears spikes (6 u), cones (8 u) and sweepers (9 u) for most of the arc |
 | `HOP_CURVE_DEG` | 12° | Unchanged. Locked at takeoff, applied evenly through the hop |
 | `AIR_ALIGN` | 0.12 per tick | The nose swings to the travel direction in the air, so landings continue along the arc |
 | `JUMP_BUFFER_TICKS` / `COYOTE_TICKS` | 4 / 3 | A slightly early press, or a press just after the edge, still counts |
 | `KART_HIT_R` / `EDGE_TOLERANCE` | 3 u / 2 u | The hitbox matches the visible kart, with a small consistent grace on road edges |
-| `TURBO_MULT` / `TURBO_TIME` / `TURBO_DRIFT_TIME` | 1.10 / 0.35 s / 0.45 s | Rewards chaining and long drifts without breaking the normal lines (stages are laid out with it) |
+| `TURBO_MULT` / `TURBO_TIME` / `TURBO_DRIFT_TIME` | 1.10 / 0.35 s / 0.45 s | Longer drifts and chained landings give a little more speed, so a bigger jump. Stages are laid out with it |
 | `AIR_NUDGE_DEG` | 2.5° | Steer without Drift in the air for a tiny correction. The locked 12° curve is unchanged |
 | `DRIFT_RECOVER_TIME` | 0.10 s | Grip blends back after a drift instead of snapping |
 | `KERB_H` | 3 u | Kerbs are low walls you bump off, not instant death. This makes the tutorial forgiving |

@@ -9,6 +9,7 @@ func _init():
 	var plans = JSON.parse_string(FileAccess.open("res://tests/plans.json", FileAccess.READ).get_as_text())
 	var sols := Solutions.load_all()
 	var all_ok := true
+	var written := {}
 	for name in plans:
 		if a.has("only") and not str(name).begins_with(a["only"]):
 			continue
@@ -75,7 +76,9 @@ func _init():
 								good.append(dd)
 					print("    step %d drift%+d to %s: clears for offsets %s" % [k, plan[k]["drift"], plan[k]["to"], str(good)])
 			if ok and a.has("write"):
-				if not sols.has(name): sols[name] = {}
+				if not sols.has(name) or not written.has(name):
+					sols[name] = {}
+					written[name] = true
 				sols[name][line] = Bot.compress(r["inputs"])
 	if a.has("write"):
 		var f := FileAccess.open("res://tests/solutions.json", FileAccess.WRITE)

@@ -11,6 +11,7 @@ const REBINDABLE := ["steer_left", "steer_right", "accelerate", "brake", "drift"
 
 var cfg := ConfigFile.new()
 var defaults := {
+	"camera": "chase",    # chase (tilting, follows the kart) / fixed (whole route)
 	"preview": "early",   # takeoff preview: on / early (stages 1-2 and the editor) / off
 	"shake": true,
 	"hitstop": true,

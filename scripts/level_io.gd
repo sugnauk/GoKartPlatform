@@ -12,8 +12,8 @@ const BUILTIN := [
 	"res://levels/05_road_crew.json",
 	"res://levels/06_emergency_stop.json",
 ]
-const PLANE_W := 496.0
-const PLANE_H := 328.0
+const PLANE_W := 1200.0   # world limits (the chase camera follows the kart)
+const PLANE_H := 1200.0
 const MAX_ITEMS := 120
 const MEDALS := ["", "BRONZE", "SILVER", "GOLD"]
 const MEDAL_COLORS := [Color.WHITE, Color("#d08a4e"), Color("#cfd6e0"), Color("#ffd166")]
@@ -95,8 +95,8 @@ static func _shape(d: Dictionary) -> Dictionary:
 	if not ty in ["rect", "disc", "L", "poly"]:
 		ty = "rect"
 	out["type"] = ty
-	out["x"] = _num(d, "x", -100, 720, 100)
-	out["y"] = _num(d, "y", -100, 500, 100)
+	out["x"] = _num(d, "x", -100, 1300, 100)
+	out["y"] = _num(d, "y", -100, 1300, 100)
 	match ty:
 		"rect":
 			out["w"] = _num(d, "w", 1, 800, 60)
@@ -114,7 +114,7 @@ static func _shape(d: Dictionary) -> Dictionary:
 			var pts := []
 			for q in d.get("points", []):
 				if typeof(q) == TYPE_ARRAY and q.size() >= 2:
-					pts.append([clampf(float(q[0]), -100, 720), clampf(float(q[1]), -100, 500)])
+					pts.append([clampf(float(q[0]), -100, 1300), clampf(float(q[1]), -100, 1300)])
 			if pts.size() < 3:
 				return {}
 			out["points"] = pts.slice(0, 64)
@@ -156,13 +156,13 @@ static func validate(src: Dictionary) -> Dictionary:
 		if typeof(d) != TYPE_DICTIONARY or sws.size() >= 16:
 			continue
 		if str(d.get("type", "path")) == "arm":
-			sws.append({"type": "arm", "x": _num(d, "x", -100, 720, 100), "y": _num(d, "y", -100, 500, 100),
+			sws.append({"type": "arm", "x": _num(d, "x", -100, 1300, 100), "y": _num(d, "y", -100, 1300, 100),
 				"len": _num(d, "len", 8, 200, 40), "speed": _num(d, "speed", -720, 720, 90), "phase": _num(d, "phase", 0, 1, 0)})
 			continue
 		var pts := []
 		for q in d.get("path", []):
 			if typeof(q) == TYPE_ARRAY and q.size() >= 2:
-				pts.append([clampf(float(q[0]), -100, 720), clampf(float(q[1]), -100, 500)])
+				pts.append([clampf(float(q[0]), -100, 1300), clampf(float(q[1]), -100, 1300)])
 		if pts.size() < 2:
 			continue
 		sws.append({"path": pts.slice(0, 16), "speed": _num(d, "speed", 5, 400, 60),
@@ -178,12 +178,12 @@ static func validate(src: Dictionary) -> Dictionary:
 	var cones := []
 	for q in src.get("cones", []):
 		if typeof(q) == TYPE_ARRAY and q.size() >= 2 and cones.size() < 60:
-			cones.append([clampf(float(q[0]), -100, 720), clampf(float(q[1]), -100, 500)])
+			cones.append([clampf(float(q[0]), -100, 1300), clampf(float(q[1]), -100, 1300)])
 	lv["cones"] = cones
 	var prompts := []
 	for d in src.get("prompts", []):
 		if typeof(d) == TYPE_DICTIONARY and prompts.size() < 12:
-			prompts.append({"x": _num(d, "x", -100, 720, 0), "y": _num(d, "y", -100, 500, 0),
+			prompts.append({"x": _num(d, "x", -100, 1300, 0), "y": _num(d, "y", -100, 1300, 0),
 				"r": _num(d, "r", 5, 400, 60), "text": str(d.get("text", "")).substr(0, 80)})
 	lv["prompts"] = prompts
 	if typeof(src.get("targets")) == TYPE_ARRAY and src["targets"].size() == 3:
@@ -194,6 +194,8 @@ static func validate(src: Dictionary) -> Dictionary:
 		lv["targets"] = tg
 	if src.has("theme"):
 		lv["theme"] = str(src["theme"]).substr(0, 16)
+	if typeof(src.get("decor_at")) == TYPE_ARRAY and src["decor_at"].size() == 2:
+		lv["decor_at"] = [clampf(float(src["decor_at"][0]), -300, 1500), clampf(float(src["decor_at"][1]), -300, 1500)]
 	if src.has("decor"):
 		lv["decor"] = str(src["decor"]).substr(0, 16)
 	return {"level": lv}

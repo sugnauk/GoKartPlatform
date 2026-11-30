@@ -71,6 +71,8 @@ func _ready() -> void:
 	sim = Sim.new(level)
 	view.set_sim(sim)
 	view.preview_on = Options.preview_for(index, ed_state != null)
+	view.chase = str(Options.get_opt("camera")) == "chase"
+	view.snap_camera()
 	view.kart_body = Options.kart_color()
 	assist = Options.get_opt("assist")
 	_build_hud()
@@ -176,6 +178,7 @@ func _retry() -> void:
 	view.ghosts = [ghost] if ghost else []
 	hitstop = 0
 	sim.reset()
+	view.snap_camera()
 	view.particles.clear()
 	view.machine_state = 0.0
 	view.button_press = 0.0

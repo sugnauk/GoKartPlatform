@@ -1,5 +1,7 @@
 extends Node2D
-## Draws a Sim in the fixed 640x360 pixel view. Purely visual.
+## Draws a Sim in the 640x360 pixel view. Purely visual. The camera is either
+## fixed (whole route, editor/menus) or a tilting chase camera that keeps the
+## kart's travel direction pointing up the screen.
 
 var sim: Sim
 var speckles: Array = []       # per road piece: PackedVector2Array
@@ -24,7 +26,18 @@ var assemble := 1.0                # ending: 0 = roads scattered, 1 = in place
 var theme := {}
 var fallen := {}                   # road index -> t_anim when it crumbled
 var pebble_t := 0.0
-var cliff_edges: Array = []        # visible cliff edges for falling pebbles
+var cliff_edges: Array = []        # cliff edges [a, b, outward normal] for falling pebbles
+var chase := false                 # tilting chase camera
+var cam_pos := Vector2.ZERO
+var cam_rot := 0.0
+var fixed_offset := Vector2.ZERO   # fixed camera pan (editor)
+var map_box := Rect2()             # level bounds for the minimap
+var show_minimap := true
+
+const CHASE_ANCHOR := Vector2(320, 190)
+const LOOK_AHEAD := 45.0
+const CAM_TURN := 5.5              # camera turn easing (1/s)
+const CAM_FOLLOW := 9.0            # camera position easing (1/s)
 
 const THEMES := {
 	"city":       {"bands": ["#141225", "#17142a", "#1a172f", "#1d1934"], "town": "blocks", "tint": Color(0.9, 0.85, 1.3)},
@@ -59,22 +72,58 @@ func _prepare() -> void:
 				pts.append(p)
 		speckles.append(pts)
 	town.clear()
-	for i in 70:
+	for i in 240:
 		var w := rng.randf_range(6, 22)
 		var h := rng.randf_range(4, 14)
-		town.append([Vector2(rng.randf_range(-10, 640), rng.randf_range(30, 370)), Vector2(w, h), rng.randf()])
+		town.append([Vector2(rng.randf_range(-450, 450), rng.randf_range(-450, 450)), Vector2(w, h), rng.randf()])
 	particles.clear()
 	fallen.clear()
 	theme = THEMES.get(str(sim.level.get("theme", "city")), THEMES["city"])
 	cliff_edges.clear()
+	map_box = Rect2()
 	for rd in sim.roads:
 		var poly: PackedVector2Array = rd["poly"]
+		map_box = rd["box"] if map_box.size == Vector2.ZERO else map_box.merge(rd["box"])
 		for i in poly.size():
 			var a := poly[i]
 			var b := poly[(i + 1) % poly.size()]
 			var e := b - a
-			if Vector2(e.y, -e.x).y > 0.0001 and e.length() > 4.0:
-				cliff_edges.append([a, b])
+			if e.length() > 4.0:
+				cliff_edges.append([a, b, Vector2(e.y, -e.x)])
+	snap_camera()
+
+# --- Camera ----------------------------------------------------------------------
+func _travel_dir() -> Vector2:
+	if sim.speed() > 25.0:
+		return sim.vel.normalized()
+	return sim.forward()
+
+func snap_camera() -> void:
+	if sim == null:
+		return
+	var d := _travel_dir()
+	cam_rot = d.angle() + PI / 2.0
+	cam_pos = sim.pos + d * LOOK_AHEAD
+
+func _update_camera(delta: float) -> void:
+	if not chase or sim == null:
+		return
+	if sim.state == Sim.FELL or sim.state == Sim.CRASHED:
+		return
+	var d := _travel_dir()
+	if not sim.airborne:
+		var target := d.angle() + PI / 2.0
+		cam_rot += wrapf(target - cam_rot, -PI, PI) * (1.0 - exp(-CAM_TURN * delta))
+	var want := sim.pos + Vector2.from_angle(cam_rot - PI / 2.0) * LOOK_AHEAD
+	cam_pos = cam_pos.lerp(want, 1.0 - exp(-CAM_FOLLOW * delta))
+
+func apply_camera() -> void:
+	if chase:
+		Gfx.cam_pos = cam_pos
+		Gfx.cam_rot = cam_rot
+		Gfx.anchor = CHASE_ANCHOR
+	else:
+		Gfx.set_fixed(fixed_offset)
 
 func burst(p: Vector2, z: float, n: int, color: Color, spd := 60.0, up := 60.0) -> void:
 	for i in n:
@@ -88,6 +137,7 @@ func _process(delta: float) -> void:
 	shake = max(0.0, shake - delta * 3.0)
 	position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * shake * 2.0
 	squash = max(0.0, squash - delta)
+	_update_camera(delta)
 	for pt in particles:
 		pt["p"] += pt["v"] * delta
 		pt["vz"] -= 300.0 * delta
@@ -129,12 +179,15 @@ func _spawn_ambient(delta: float) -> void:
 	if pebble_t <= 0.0 and not cliff_edges.is_empty():
 		pebble_t = randf_range(0.15, 0.4)
 		var e: Array = cliff_edges[randi() % cliff_edges.size()]
+		if Gfx.view_normal(e[2]).y <= 0.0:
+			return
 		var p: Vector2 = (e[0] as Vector2).lerp(e[1], randf())
 		particles.append({"p": p, "z": -Gfx.ROAD_THICK - 1.0, "v": Vector2.ZERO, "vz": -10.0, "life": 0.9,
 			"c": Color(0.42, 0.37, 0.34), "fall": true})
 
 # ---------------------------------------------------------------------------
 func _draw() -> void:
+	apply_camera()
 	_draw_void()
 	if sim == null:
 		return
@@ -210,6 +263,8 @@ func _draw() -> void:
 		_draw_machine_front()
 	if editor_overlay.is_valid():
 		editor_overlay.call(self)
+	if chase and show_minimap:
+		_draw_minimap()
 	if flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, Gfx.VIEW), Color(1, 1, 1, flash * 0.35))
 
@@ -220,9 +275,17 @@ func _draw_void() -> void:
 		draw_rect(Rect2(0, i * 90, 640, 90), Color(bands[i]))
 	var tint: Color = th["tint"]
 	var kind: String = th["town"]
+	var centre := Gfx.VIEW * 0.5
+	var par := (cam_pos * 0.3) if chase else fixed_offset * 0.3
 	for b in town:
-		var p: Vector2 = b[0]
+		var v: Vector2 = b[0] - par
+		v = Vector2(fposmod(v.x + 450.0, 900.0) - 450.0, fposmod(v.y + 450.0, 900.0) - 450.0)
+		if chase:
+			v = v.rotated(-cam_rot)
+		var p: Vector2 = centre + v
 		var s: Vector2 = b[1]
+		if p.x < -30 or p.y < -30 or p.x > Gfx.VIEW.x + 10 or p.y > Gfx.VIEW.y + 10:
+			continue
 		var r: float = b[2]
 		var shade: float = 0.13 + r * 0.07
 		var col := Color(shade * tint.r, shade * tint.g, shade * tint.b)
@@ -270,7 +333,7 @@ func _draw_road_sides(rd: Dictionary) -> void:
 		var b := poly[(i + 1) % n]
 		var e := b - a
 		var nrm := Vector2(e.y, -e.x)
-		if nrm.y <= 0.0001:
+		if Gfx.view_normal(nrm).y <= 0.0001:
 			continue
 		# cliff face with a ragged, crumbly bottom edge
 		var steps := maxi(1, int(e.length() / 4.0))
@@ -515,7 +578,8 @@ func _draw_ghost(g: Sim) -> void:
 	draw_kart(self, g.pos, g.z, g.heading, g.steer_in, Color("#e8e6ff"), Vector2.ONE, 0.0, ghost_alpha)
 
 static func draw_kart(ci: CanvasItem, pos: Vector2, z: float, heading: float, steer: float, body: Color, sq := Vector2.ONE, lean := 0.0, alpha := 1.0) -> void:
-	var yaw: float = round(heading / (TAU / 32.0)) * (TAU / 32.0)  # 32 sprite headings
+	# 32 sprite headings, relative to the camera
+	var yaw: float = round((heading - Gfx.cam_rot) / (TAU / 32.0)) * (TAU / 32.0) + Gfx.cam_rot
 	var parts := [
 		# local centre, z0, size(len, wid, height), top colour, side colour, extra yaw
 		[Vector2(-3.8, 4.5), 0.0, Vector3(3.8, 2.6, 3.4), Color("#3a3946"), Color("#151419"), 0.0],
@@ -552,6 +616,9 @@ static func draw_kart(ci: CanvasItem, pos: Vector2, z: float, heading: float, st
 
 # --- The roadworks machine (stage 6 backdrop) ---------------------------
 func _machine_anchor() -> Vector2:
+	if sim.level.has("decor_at"):
+		var a: Array = sim.level["decor_at"]
+		return Vector2(float(a[0]), float(a[1]))
 	if str(sim.level.get("decor", "")) == "machine":
 		return Geom.v(sim.level["finish"])
 	return Vector2(250, 120)
@@ -711,3 +778,25 @@ func _draw_landing_flash() -> void:
 		var pp := Gfx.ppoly(rd["poly"])
 		pp.append(pp[0])
 		draw_polyline(pp, Color(1, 1, 1, 0.35 + 0.45 * pulse), 1.0)
+
+
+## North-up outline of the route with the kart and finish (chase camera only).
+func _draw_minimap() -> void:
+	if map_box.size.x <= 0.0:
+		return
+	var area := Rect2(Vector2(Gfx.VIEW.x - 118, Gfx.VIEW.y - 92), Vector2(110, 84))
+	var k: float = min(area.size.x / map_box.size.x, area.size.y / map_box.size.y)
+	var off := area.position + (area.size - map_box.size * k) * 0.5
+	var mp := func(p: Vector2) -> Vector2: return off + (p - map_box.position) * k
+	draw_rect(area.grow(3), Color(0.04, 0.03, 0.08, 0.6))
+	for rd in sim.roads:
+		if rd["gone"]:
+			continue
+		var pts := PackedVector2Array()
+		for q in rd["poly"]:
+			pts.append(mp.call(q))
+		draw_colored_polygon(pts, Color(0.55, 0.56, 0.68, 0.75))
+	var fc: Vector2 = mp.call(sim.finish_box.get_center())
+	draw_rect(Rect2(fc - Vector2(2, 2), Vector2(4, 4)), Color("#ffd166"))
+	var kc: Vector2 = mp.call(sim.pos)
+	draw_rect(Rect2(kc - Vector2(1.5, 1.5), Vector2(3, 3)), kart_body.lightened(0.3))

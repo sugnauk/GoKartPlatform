@@ -36,6 +36,9 @@ var drag_orig := {}
 var mouse_plane := Vector2.ZERO
 var show_grid := true
 var show_reach := true
+var panning := false
+var state_offset = null
+var pan_moved := 0.0
 var snap := 4.0
 
 var view: Node2D
@@ -52,6 +55,7 @@ func setup(m: Node, state: Dictionary) -> void:
 		path = state.get("path", "")
 		sel = state.get("sel", {})
 		undo = state.get("undo", [])
+		state_offset = state.get("offset", null)
 	else:
 		level = LevelIO.blank()
 
@@ -74,6 +78,10 @@ func _ready() -> void:
 	svp.add_child(view)
 	_build_ui()
 	_rebuild()
+	if state_offset != null:
+		view.fixed_offset = state_offset
+	else:
+		_frame_level()
 	_refresh_props()
 	grab_focus()
 
@@ -176,6 +184,15 @@ func _status(msg: String) -> void:
 func _rebuild() -> void:
 	var s := Sim.new(level)
 	view.set_sim(s)
+
+## Frame the level's road in the view.
+func _frame_level() -> void:
+	var box := Rect2()
+	for p in level["pieces"]:
+		var b := Geom.aabb(Geom.shape_poly(p))
+		box = b if box.size == Vector2.ZERO else box.merge(b)
+	var vis := Vector2(Gfx.VIEW.x / Gfx.S, (Gfx.VIEW.y - 20.0) / (Gfx.S * Gfx.KY))
+	view.fixed_offset = box.get_center() - vis * 0.5 + Vector2(Gfx.ORIGIN.x, 0) / Gfx.S
 
 func _push_undo() -> void:
 	undo.append(JSON.stringify(level))
@@ -320,6 +337,9 @@ func _to_plane(screen: Vector2) -> Vector2:
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
+		if panning:
+			pan_moved += e.relative.length()
+			view.fixed_offset -= Vector2(e.relative.x, e.relative.y / Gfx.KY) / (SCALE * Gfx.S)
 		mouse_plane = _to_plane(e.position)
 		if dragging:
 			_drag_to(mouse_plane)
@@ -342,10 +362,16 @@ func _gui_input(e: InputEvent) -> void:
 			if dragging:
 				dragging = false
 				_refresh_props()
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
-		_set_tool("select")
-		sel = {}
-		_refresh_props()
+	elif e is InputEventMouseButton and (e.button_index == MOUSE_BUTTON_RIGHT or e.button_index == MOUSE_BUTTON_MIDDLE):
+		if e.pressed:
+			panning = true
+			pan_moved = 0.0
+		else:
+			panning = false
+			if e.button_index == MOUSE_BUTTON_RIGHT and pan_moved < 4.0:
+				_set_tool("select")
+				sel = {}
+				_refresh_props()
 
 func _drag_to(p: Vector2) -> void:
 	var d := p - drag_start_plane
@@ -423,6 +449,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _nudge(d: Vector2) -> void:
 	if sel.is_empty():
+		view.fixed_offset += d * 3.0
 		return
 	_push_undo()
 	drag_orig = {"v": (_item() as Variant).duplicate(true)}
@@ -683,18 +710,20 @@ func _shape_fields(it: Dictionary) -> void:
 
 # --- Overlay drawn inside the pixel view -------------------------------------
 func _overlay(ci: CanvasItem) -> void:
-	# camera frame (the fixed view every level is played in)
+	# world bounds and a grid over the visible area (right/middle-drag or arrows pan)
 	var fr := PackedVector2Array([Gfx.proj(Vector2(0, 0)), Gfx.proj(Vector2(LevelIO.PLANE_W, 0)), Gfx.proj(Vector2(LevelIO.PLANE_W, LevelIO.PLANE_H)), Gfx.proj(Vector2(0, LevelIO.PLANE_H)), Gfx.proj(Vector2(0, 0))])
 	ci.draw_polyline(fr, Color(1, 1, 1, 0.18), 1.0)
 	if show_grid:
 		var g := 16.0
-		var x := 0.0
-		while x <= LevelIO.PLANE_W:
-			ci.draw_line(Gfx.proj(Vector2(x, 0)), Gfx.proj(Vector2(x, LevelIO.PLANE_H)), Color(1, 1, 1, 0.05))
+		var tl := Gfx.unproj(Vector2.ZERO)
+		var br := Gfx.unproj(Gfx.VIEW)
+		var x := floorf(tl.x / g) * g
+		while x <= br.x:
+			ci.draw_line(Gfx.proj(Vector2(x, tl.y)), Gfx.proj(Vector2(x, br.y)), Color(1, 1, 1, 0.05))
 			x += g
-		var y := 0.0
-		while y <= LevelIO.PLANE_H:
-			ci.draw_line(Gfx.proj(Vector2(0, y)), Gfx.proj(Vector2(LevelIO.PLANE_W, y)), Color(1, 1, 1, 0.05))
+		var y := floorf(tl.y / g) * g
+		while y <= br.y:
+			ci.draw_line(Gfx.proj(Vector2(tl.x, y)), Gfx.proj(Vector2(br.x, y)), Color(1, 1, 1, 0.05))
 			y += g
 	# start arrow
 	var st := Geom.v(level["start"])
@@ -765,7 +794,7 @@ func _problems() -> Array:
 	for p in level["pieces"]:
 		var b := Geom.aabb(Geom.shape_poly(p))
 		if b.position.x < -2 or b.position.y < -2 or b.end.x > LevelIO.PLANE_W + 2 or b.end.y > LevelIO.PLANE_H + 2:
-			out.append("Some road is outside the camera frame.")
+			out.append("Some road is outside the world bounds (0-1200).")
 			break
 	return out
 
@@ -808,7 +837,7 @@ func _show_check() -> void:
 		_text_dialog("Check level", "%d things to look at:" % out.size(), "\n".join(out), false)
 
 func _state() -> Dictionary:
-	return {"level": level.duplicate(true), "path": path, "sel": sel, "undo": undo}
+	return {"level": level.duplicate(true), "path": path, "sel": sel, "undo": undo, "offset": view.fixed_offset}
 
 func _test() -> void:
 	var probs := _problems()
@@ -873,6 +902,7 @@ func _text_dialog(title: String, msg: String, body: String, importing: bool) -> 
 			sel = {}
 			path = LevelIO.save_user(level)
 			_after_change(true)
+			_frame_level()
 			_status("Imported \"%s\" and saved it to your levels." % level["name"]))
 	else:
 		dialog.ok_button_text = "Close"
@@ -918,6 +948,7 @@ func _show_load() -> void:
 		sel = {}
 		_after_change(true)
 		dialog.hide()
+		_frame_level()
 		_status("Loaded " + str(paths[idx])))
 	dialog.add_child(il)
 	add_child(dialog)
@@ -930,10 +961,11 @@ func _show_help() -> void:
 - Q / E rotate (Shift = 5 degree steps). - / = resize (Shift = other axis).
 - Arrow keys nudge (Shift = 8). Hold Alt while dragging to ignore the grid.
 - Del deletes, Ctrl+D duplicates, Ctrl+Z / Ctrl+Y undo / redo.
-- Right-click or Esc deselects. G toggles the grid.
+- Right-click or Esc deselects. Right- or middle-drag pans the view (arrow keys
+  pan too when nothing is selected). G toggles the grid.
 - H toggles the hop-reach rings: the outer ring is how far a hop at full
   drift speed carries the kart, the inner one is a slower (180 u/s) hop.
-- The faint frame is the fixed camera. Keep all road inside it.
+- Levels can be up to 1200 x 1200; in play the chase camera follows the kart.
 
 - Sweeper arm (Y) spins round its hub; Boost strip (B) gives a mini-turbo.
 - Select a road piece to see how far a hop can reach from it (green outline)

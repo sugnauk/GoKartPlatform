@@ -3,28 +3,29 @@ class_name T
 ## Units: plane units (u) and seconds. The road plane is 620 x 400 u.
 
 # --- Driving -------------------------------------------------------------
-static var MAX_SPEED := 240.0          # top forward speed (u/s)
-static var ACCEL := 1000.0             # throttle acceleration at rest (u/s^2)
+static var MAX_SPEED := 180.0          # top forward speed (u/s)
+static var ACCEL := 620.0             # throttle acceleration at rest (u/s^2)
 static var ACCEL_TAPER := 0.55         # accel fades by this fraction near top speed
-static var BRAKE := 1300.0             # braking deceleration (u/s^2)
-static var REVERSE_MAX := 70.0         # reverse speed cap (u/s)
+static var BRAKE := 900.0             # braking deceleration (u/s^2)
+static var REVERSE_MAX := 55.0         # reverse speed cap (u/s)
 static var REVERSE_ACCEL := 400.0
-static var COAST_DRAG := 1.6           # exponential speed decay off-throttle (1/s)
+static var COAST_DRAG := 1.0           # exponential speed decay off-throttle (1/s)
 static var GRIP := 22.0                # lateral slip decay when not drifting (1/s)
-static var STEER_RATE := 3.6           # heading turn rate at speed (rad/s)
-static var STEER_FULL_SPEED := 70.0    # steering reaches full rate at this speed
+static var STEER_RATE := 2.5           # heading turn rate at speed (rad/s)
+static var STEER_FULL_SPEED := 55.0    # steering reaches full rate at this speed
 static var STEER_DEADZONE := 0.3
+static var STEER_RAMP := 0.12          # steering eases in over this time (s) instead of snapping
 
 # --- Drift ---------------------------------------------------------------
-static var DRIFT_MIN_SPEED := 70.0     # forward speed needed to enter a drift
-static var DRIFT_EXIT_SPEED := 45.0    # drift ends below this speed
-static var DRIFT_ENTRY_KICK_DEG := 9.0 # instant nose swing on entry (snappy entry)
-static var DRIFT_TURN_RATE := 4.2      # heading rotation while drifting, neutral steer (rad/s)
-static var DRIFT_TURN_TIGHT := 5.4     # ... steering into the drift
-static var DRIFT_TURN_WIDE := 3.0      # ... counter-steering
-static var DRIFT_GRIP := 7.0           # how fast travel direction chases the nose (1/s)
+static var DRIFT_MIN_SPEED := 55.0     # forward speed needed to enter a drift
+static var DRIFT_EXIT_SPEED := 35.0    # drift ends below this speed
+static var DRIFT_ENTRY_KICK_DEG := 5.0 # instant nose swing on entry (snappy entry)
+static var DRIFT_TURN_RATE := 3.2      # heading rotation while drifting, neutral steer (rad/s)
+static var DRIFT_TURN_TIGHT := 4.0     # ... steering into the drift
+static var DRIFT_TURN_WIDE := 2.3      # ... counter-steering
+static var DRIFT_GRIP := 9.0           # how fast travel direction chases the nose (1/s)
 static var DRIFT_SPEED_FRAC := 1.0     # throttle holds drift speed at this fraction of MAX
-static var DRIFT_ACCEL := 500.0
+static var DRIFT_ACCEL := 380.0
 static var DRIFT_DRAG := 0.5           # off-throttle decay while drifting (1/s)
 
 # --- Hop -----------------------------------------------------------------

@@ -99,7 +99,10 @@ func _init() -> void:
 	var g := Sim.new(spikes)
 	run(g, [[200, "W"]])
 	check(g.state == Sim.CRASHED, "Grounded contact with a thin spike strip crashes at top speed (no tunnelling)")
-	var hop_over := Sim.new(flat({"spikes": [{"type": "rect", "x": 155, "y": 6, "w": 4, "h": 60, "angle": 0}]}))
+	var probe := Sim.new(flat())
+	run(probe, [[60, "W"], [3, "WRD"], [1, "WRDJ"]])
+	var tk: Vector2 = probe.last_takeoff["pos"]
+	var hop_over := Sim.new(flat({"spikes": [{"type": "rect", "x": tk.x + 28.0, "y": tk.y, "w": 4, "h": 60, "angle": 0}]}))
 	run(hop_over, [[60, "W"], [3, "WRD"], [1, "WRDJ"], [60, "W"]])
 	check(hop_over.state == Sim.RUNNING, "A hop clears a low spike strip at height")
 	var sw := Sim.new(flat({"sweepers": [{"path": [[150, -40], [150, 40]], "speed": 10, "phase": 0.25}]}))
@@ -113,14 +116,13 @@ func _init() -> void:
 	var f2 := Sim.new(gap)
 	run(f2, [[30, "W"], [3, "WRD"], [1, "WRDJ"], [100, "W"]])
 	check(f2.state == Sim.FELL, "A hop that lands in empty space falls")
-	var landing_spikes := flat({"spikes": [{"type": "rect", "x": 0, "y": 0, "w": 30, "h": 30, "angle": 0}]})
-	landing_spikes["start"] = {"x": -120, "y": 0, "angle": 0}
+	var lprobe := Sim.new(flat())
+	run(lprobe, [[24, "W"], [3, "WRD"], [1, "WRDJ"]])
+	while lprobe.airborne:
+		lprobe.step({"throttle": 1.0})
+	var landing_spikes := flat({"spikes": [{"type": "rect", "x": lprobe.pos.x, "y": lprobe.pos.y, "w": 30, "h": 30, "angle": 0}]})
 	var ls := Sim.new(landing_spikes)
-	var crashed_air := false
-	for inp in Solutions.expand([[24, "W"], [3, "WRD"], [1, "WRDJ"], [80, "W"]]):
-		ls.step(inp)
-		if ls.state == Sim.CRASHED and ls.z > 0.0 and ls.z < T.SPIKE_H:
-			crashed_air = true
+	run(ls, [[24, "W"], [3, "WRD"], [1, "WRDJ"], [80, "W"]])
 	check(ls.state == Sim.CRASHED, "Landing on spikes crashes")
 
 	print("Cones and retries")
@@ -181,7 +183,7 @@ func _init() -> void:
 	check(ar.state == Sim.CRASHED, "A sweeper arm across the road crashes a grounded kart")
 	var bo := flat({"boosts": [{"type": "rect", "x": 60, "y": 0, "w": 30, "h": 30}]})
 	var bs := Sim.new(bo)
-	run(bs, [[50, "W"]])
+	run(bs, [[70, "W"]])
 	check(bs.turbo > 0.0 or bs.speed() > T.MAX_SPEED, "Boost strips trigger the mini-turbo")
 	var pd := Sim.new(flat())
 	run(pd, [[60, "W"], [12, "WRD"]])
@@ -203,6 +205,30 @@ func _init() -> void:
 		gh.step(inp)
 		if gh.is_over(): break
 	check(gh.state == live.state and gh.pos == live.pos and gh.time == live.time, "A recorded attempt replays exactly as a ghost")
+
+	print("Camera and steering")
+	var saved := [Gfx.cam_pos, Gfx.cam_rot, Gfx.anchor]
+	var ok_cam := true
+	for ang in [0.0, 0.7, -2.1, 3.0]:
+		Gfx.cam_pos = Vector2(123, -45)
+		Gfx.cam_rot = ang
+		Gfx.anchor = Vector2(320, 190)
+		for qq in [Vector2(10, 20), Vector2(-300, 512), Vector2(777, -3)]:
+			if Gfx.unproj(Gfx.proj(qq)).distance_to(qq) > 0.001:
+				ok_cam = false
+	Gfx.cam_pos = saved[0]; Gfx.cam_rot = saved[1]; Gfx.anchor = saved[2]
+	check(ok_cam, "Chase-camera projection round-trips at any angle")
+	var sr1 := Sim.new(flat())
+	var sr2 := Sim.new(flat())
+	run(sr1, [[40, "W"], [6, "WR"], [10, "W"], [12, "WL"]])
+	run(sr2, [[40, "W"], [6, "WR"], [10, "W"], [12, "WL"]])
+	check(sr1.heading == sr2.heading and sr1.pos == sr2.pos, "Steering ramp is deterministic")
+	var quick := Sim.new(flat())
+	run(quick, [[40, "W"], [1, "WR"]])
+	var full := Sim.new(flat())
+	run(full, [[40, "W"], [1, "W"]])
+	var one_tick := rad_to_deg(quick.heading - full.heading)
+	check(one_tick > 0.0 and one_tick < rad_to_deg(T.STEER_RATE * Sim.DT) * 0.5, "Steering eases in rather than snapping to full lock (%.2f deg on the first tick)" % one_tick)
 
 	print("Level codes")
 	for i in LevelIO.BUILTIN.size():

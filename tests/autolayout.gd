@@ -21,6 +21,7 @@ func _init():
 	var dirs := [[]]
 	var marks := []
 	var arcs := []
+	var seg := -1
 	var n := 0
 	while n < 4000 and not b.done():
 		s.step(b.next_input(s))
@@ -28,11 +29,13 @@ func _init():
 		for e in s.events:
 			if e[0] in ["hop", "land", "drift", "turbo"]:
 				marks.append([e[0], snappedf(s.pos.x, 0.1), snappedf(s.pos.y, 0.1), snappedf(rad_to_deg(s.vel.angle()), 0.1), s.tick])
+			if e[0] == "drift":
+				seg += 1
 			if e[0] == "hop":
 				runs.append([])
 				dirs.append([])
 		if s.drifting and s.drift_ticks % 5 == 0:
-			arcs.append([snappedf(s.pos.x, 0.1), snappedf(s.pos.y, 0.1)])
+			arcs.append([snappedf(s.pos.x, 0.1), snappedf(s.pos.y, 0.1), seg])
 		if not s.airborne:
 			runs[-1].append(s.pos)
 			dirs[-1].append(s.vel.normalized() if s.vel.length() > 1 else Vector2.from_angle(s.heading))

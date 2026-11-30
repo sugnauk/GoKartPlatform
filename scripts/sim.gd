@@ -38,6 +38,7 @@ var turbo := 0.0            # remaining mini-turbo time
 var turbo_charged := false  # hop came from a long drift
 var air_nudge := 0.0        # accumulated airborne nudge (rad)
 var recover := 0.0          # remaining post-drift grip blend
+var steer_ramp := 0.0       # 0..1 steering ease-in
 
 # Attempt state
 var state := READY
@@ -118,6 +119,7 @@ func reset() -> void:
 	turbo_charged = false
 	air_nudge = 0.0
 	recover = 0.0
+	steer_ramp = 0.0
 	jump_prev = true   # a held Jump from before the reset never counts as a press
 	drift_prev = false
 	jump_buffer = 0
@@ -254,7 +256,12 @@ func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> v
 		vel = Vector2.from_angle(vang) * spd
 		_add_skids()
 	else:
-		var turn := steer * T.STEER_RATE * clampf(absf(fspeed) / T.STEER_FULL_SPEED, 0.0, 1.0) * DT
+		# steering eases in (no instant full lock) and eases back out when released
+		if absf(steer) > 0.1:
+			steer_ramp = min(1.0, steer_ramp + DT / max(T.STEER_RAMP, 0.001))
+		else:
+			steer_ramp = max(0.0, steer_ramp - 2.0 * DT / max(T.STEER_RAMP, 0.001))
+		var turn := steer * steer_ramp * T.STEER_RATE * clampf(absf(fspeed) / T.STEER_FULL_SPEED, 0.0, 1.0) * DT
 		if fspeed < 0.0:
 			turn = -turn
 		heading += turn

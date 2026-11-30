@@ -1,7 +1,10 @@
 class_name Gfx
-## Fixed high three-quarter projection and pixel-art drawing helpers.
+## High three-quarter projection and pixel-art drawing helpers.
 ## One projection serves road surfaces, hazard bases, the kart's ground
-## position and its shadow: screen = ORIGIN + (x, y*KY - z*KZ).
+## position and its shadow. The camera can sit anywhere on the plane and turn
+## about the vertical axis (chase camera); with cam_pos = 0, cam_rot = 0 and
+## anchor = ORIGIN it is the original fixed view:
+##   q = (p - cam_pos).rotated(-cam_rot);  screen = anchor + (q.x, q.y*KY - z*KZ) * S
 
 const ORIGIN := Vector2(8, 20)
 const S := 1.25                      # world scale (pixels per plane unit)
@@ -11,14 +14,31 @@ const VIEW := Vector2(640, 360)
 const ROAD_THICK := 16.0
 const LIGHT := Vector2(-0.8, -0.6)   # light from top-left
 
+static var cam_pos := Vector2.ZERO
+static var cam_rot := 0.0
+static var anchor := ORIGIN
+
+static func set_fixed(offset := Vector2.ZERO) -> void:
+	cam_pos = offset
+	cam_rot = 0.0
+	anchor = ORIGIN
+
 static func proj(p: Vector2, z := 0.0) -> Vector2:
-	return ORIGIN + Vector2(p.x, p.y * KY - z * KZ) * S
+	var q := p - cam_pos
+	if cam_rot != 0.0:
+		q = q.rotated(-cam_rot)
+	return anchor + Vector2(q.x, q.y * KY - z * KZ) * S
 
 static func unproj(s: Vector2) -> Vector2:
-	return Vector2((s.x - ORIGIN.x) / S, (s.y - ORIGIN.y) / (KY * S))
+	var v := (s - anchor) / S
+	return Vector2(v.x, v.y / KY).rotated(cam_rot) + cam_pos
+
+## A plane direction as seen by the camera (+y = towards the viewer).
+static func view_normal(n: Vector2) -> Vector2:
+	return n.rotated(-cam_rot) if cam_rot != 0.0 else n
 
 static func shade(c: Color, n: Vector2) -> Color:
-	var k := 0.66 + 0.26 * n.normalized().dot(LIGHT)
+	var k := 0.66 + 0.26 * view_normal(n).normalized().dot(LIGHT)
 	return Color(c.r * k, c.g * k, c.b * k, c.a)
 
 static func ppoly(poly: PackedVector2Array, z := 0.0) -> PackedVector2Array:
@@ -46,7 +66,7 @@ static func prism(ci: CanvasItem, poly: PackedVector2Array, z0: float, h: float,
 		var b := poly[(i + 1) % n]
 		var e := b - a
 		var nrm := Vector2(e.y, -e.x)
-		if nrm.y <= 0.0001:
+		if view_normal(nrm).y <= 0.0001:
 			continue
 		var q := PackedVector2Array([proj(a, z0 + h), proj(b, z0 + h), proj(b, z0), proj(a, z0)])
 		ci.draw_colored_polygon(q, shade(side, nrm))
@@ -78,10 +98,12 @@ static func shadow(ci: CanvasItem, c: Vector2, rx: float, ry: float, yaw: float,
 static func cone(ci: CanvasItem, c: Vector2, z: float, tilt: float) -> void:
 	var base := c
 	ci.draw_colored_polygon(ppoly(Geom.rect_poly(base, Vector2(8, 8), tilt), z), Color("#b2501f"))
-	var tip := proj(base + Vector2.from_angle(tilt) * (z * 0.0), z + T.CONE_H) + Vector2(sin(tilt) * 2.0, 0)
-	var l := proj(base + Vector2(-3.2, 0), z + 1.0)
-	var r := proj(base + Vector2(3.2, 0), z + 1.0)
-	var m := proj(base + Vector2(0, 3.0), z + 1.0)
+	# silhouette built in screen space so it reads the same at any camera angle
+	var bp := proj(base, z + 1.0)
+	var tip := proj(base, z + T.CONE_H) + Vector2(sin(tilt) * 2.0, 0)
+	var l := bp + Vector2(-3.2, 0) * S
+	var r := bp + Vector2(3.2, 0) * S
+	var m := bp + Vector2(0, 3.0 * KY) * S
 	ci.draw_colored_polygon(PackedVector2Array([l, m, tip]), Color("#ff8a2a"))
 	ci.draw_colored_polygon(PackedVector2Array([m, r, tip]), Color("#d05a18"))
 	var band_a := l.lerp(tip, 0.4)
@@ -95,9 +117,10 @@ static func cone(ci: CanvasItem, c: Vector2, z: float, tilt: float) -> void:
 
 ## One spike tooth (a small pyramid) seen from the camera.
 static func tooth(ci: CanvasItem, p: Vector2, h: float, s := 2.4) -> void:
-	var l := proj(p + Vector2(-s, 0))
-	var r := proj(p + Vector2(s, 0))
-	var f := proj(p + Vector2(0, s))
+	var bp := proj(p)
+	var l := bp + Vector2(-s, 0) * S
+	var r := bp + Vector2(s, 0) * S
+	var f := bp + Vector2(0, s * KY) * S
 	var t := proj(p, h)
 	ci.draw_colored_polygon(PackedVector2Array([l, f, t]), Color("#e8ecf2"))
 	ci.draw_colored_polygon(PackedVector2Array([f, r, t]), Color("#7d8796"))
