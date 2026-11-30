@@ -1,0 +1,73 @@
+{
+ "version": 1,
+ "id": "02_broken_bend",
+ "name": "Broken Bend",
+ "start": {
+  "x": 36,
+  "y": 56,
+  "angle": 0
+ },
+ "pieces": [
+  {
+   "type": "rect",
+   "x": 70,
+   "y": 56,
+   "w": 100,
+   "h": 50,
+   "angle": 0
+  },
+  {
+   "type": "L",
+   "x": 330,
+   "y": 31,
+   "a": 219,
+   "b": 180,
+   "t": 80,
+   "angle": 90,
+   "flip": false
+  },
+  {
+   "type": "rect",
+   "x": 200,
+   "y": 296,
+   "w": 100,
+   "h": 52,
+   "angle": 0
+  }
+ ],
+ "spikes": [
+  {
+   "type": "rect",
+   "x": 254,
+   "y": 115,
+   "w": 26,
+   "h": 26,
+   "angle": 45
+  }
+ ],
+ "sweepers": [],
+ "cones": [
+  [
+   284,
+   66
+  ],
+  [
+   302,
+   75
+  ],
+  [
+   315,
+   90
+  ]
+ ],
+ "prompts": [],
+ "finish": {
+  "type": "rect",
+  "x": 163,
+  "y": 296,
+  "w": 26,
+  "h": 52,
+  "angle": 0,
+  "style": "flag"
+ }
+}

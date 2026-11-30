@@ -1,0 +1,54 @@
+class_name T
+## Every handling value lives here so they can be tuned together.
+## Units: plane units (u) and seconds. The road plane is 620 x 400 u.
+
+# --- Driving -------------------------------------------------------------
+static var MAX_SPEED := 240.0          # top forward speed (u/s)
+static var ACCEL := 1000.0             # throttle acceleration at rest (u/s^2)
+static var ACCEL_TAPER := 0.55         # accel fades by this fraction near top speed
+static var BRAKE := 1300.0             # braking deceleration (u/s^2)
+static var REVERSE_MAX := 70.0         # reverse speed cap (u/s)
+static var REVERSE_ACCEL := 400.0
+static var COAST_DRAG := 1.6           # exponential speed decay off-throttle (1/s)
+static var GRIP := 22.0                # lateral slip decay when not drifting (1/s)
+static var STEER_RATE := 3.6           # heading turn rate at speed (rad/s)
+static var STEER_FULL_SPEED := 70.0    # steering reaches full rate at this speed
+static var STEER_DEADZONE := 0.3
+
+# --- Drift ---------------------------------------------------------------
+static var DRIFT_MIN_SPEED := 70.0     # forward speed needed to enter a drift
+static var DRIFT_EXIT_SPEED := 45.0    # drift ends below this speed
+static var DRIFT_ENTRY_KICK_DEG := 9.0 # instant nose swing on entry (snappy entry)
+static var DRIFT_TURN_RATE := 4.2      # heading rotation while drifting, neutral steer (rad/s)
+static var DRIFT_TURN_TIGHT := 5.4     # ... steering into the drift
+static var DRIFT_TURN_WIDE := 3.0      # ... counter-steering
+static var DRIFT_GRIP := 7.0           # how fast travel direction chases the nose (1/s)
+static var DRIFT_SPEED_FRAC := 1.0     # throttle holds drift speed at this fraction of MAX
+static var DRIFT_ACCEL := 500.0
+static var DRIFT_DRAG := 0.5           # off-throttle decay while drifting (1/s)
+
+# --- Hop -----------------------------------------------------------------
+static var HOP_TIME := 0.33            # fixed airtime (s); 40 ticks
+static var HOP_HEIGHT := 22.0          # apex height (u)
+static var HOP_CURVE_DEG := 12.0       # total airborne turn toward drift side
+static var AIR_ALIGN := 0.12            # per-tick nose-to-travel alignment while airborne
+static var JUMP_BUFFER_TICKS := 4      # fresh press remembered this many ticks
+static var COYOTE_TICKS := 3           # drift-hop still allowed this many ticks after losing road
+
+# --- Footprint and collision --------------------------------------------
+static var KART_HALF_LEN := 6.0
+static var KART_HALF_WID := 4.0
+static var KART_HIT_R := 3.0           # three circles along the kart for hazards
+static var EDGE_TOLERANCE := 2.0       # road support grace (u)
+static var SUBSTEP_DIST := 3.0         # max travel per collision substep (u)
+static var CONE_R := 3.5
+static var CONE_H := 8.0
+static var CONE_REACH := 5.5           # kart-centre distance that clips a cone
+static var SPIKE_H := 6.0
+static var KERB_H := 3.0
+static var SWEEPER_R := 7.0
+static var SWEEPER_H := 9.0
+
+# --- Fail / retry ----------------------------------------------------------
+static var CRASH_DELAY := 0.28
+static var FALL_DELAY := 0.34

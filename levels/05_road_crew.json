@@ -1,0 +1,66 @@
+{
+ "version": 1,
+ "id": "05_road_crew",
+ "name": "Road Crew",
+ "start": {
+  "x": 34,
+  "y": 222,
+  "angle": 0
+ },
+ "pieces": [
+  {
+   "type": "rect",
+   "x": 140,
+   "y": 190,
+   "w": 240,
+   "h": 120,
+   "angle": 0
+  },
+  {
+   "type": "rect",
+   "x": 374,
+   "y": 216,
+   "w": 192,
+   "h": 66,
+   "angle": 0
+  }
+ ],
+ "spikes": [],
+ "sweepers": [
+  {
+   "path": [
+    [
+     168,
+     222
+    ],
+    [
+     250,
+     222
+    ]
+   ],
+   "speed": 70,
+   "phase": 0.045,
+   "loop": false
+  }
+ ],
+ "cones": [
+  [
+   226,
+   156
+  ],
+  [
+   244,
+   162
+  ]
+ ],
+ "prompts": [],
+ "finish": {
+  "type": "rect",
+  "x": 456,
+  "y": 216,
+  "w": 26,
+  "h": 66,
+  "angle": 0,
+  "style": "flag"
+ }
+}
