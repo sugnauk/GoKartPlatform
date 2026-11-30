@@ -15,6 +15,25 @@ var shake := 0.0
 var show_paths := true
 var editor_overlay: Callable   # optional extra drawing (editor)
 var trace := PackedVector2Array()  # debug/verification path
+var preview_on := false            # takeoff preview (assist)
+var ghosts: Array = []             # extra Sims drawn as translucent karts
+var ghost_alpha := 0.38
+var kart_body := Color("#1fb5ad")
+var squash := 0.0                  # landing squash timer
+var assemble := 1.0                # ending: 0 = roads scattered, 1 = in place
+var theme := {}
+var fallen := {}                   # road index -> t_anim when it crumbled
+var pebble_t := 0.0
+var cliff_edges: Array = []        # visible cliff edges for falling pebbles
+
+const THEMES := {
+	"city":       {"bands": ["#141225", "#17142a", "#1a172f", "#1d1934"], "town": "blocks", "tint": Color(0.9, 0.85, 1.3)},
+	"kart":       {"bands": ["#0f1a17", "#11201b", "#13251f", "#162a22"], "town": "trees", "tint": Color(0.6, 1.0, 0.75)},
+	"suburb":     {"bands": ["#16132a", "#1a1630", "#1e1935", "#221c3a"], "town": "roofs", "tint": Color(1.0, 0.85, 1.2)},
+	"roundabout": {"bands": ["#10162a", "#121a30", "#141e36", "#16223c"], "town": "grid", "tint": Color(0.75, 0.9, 1.4)},
+	"roadworks":  {"bands": ["#1b1410", "#201712", "#251a14", "#2a1d16"], "town": "works", "tint": Color(1.3, 1.0, 0.75)},
+	"machine":    {"bands": ["#1c0f14", "#221117", "#28131a", "#2e151d"], "town": "pipes", "tint": Color(1.4, 0.8, 0.85)},
+}
 
 const ASPHALT := Color("#4b4d5c")
 const ASPHALT_SIDE := Color("#2d2c3a")
@@ -45,6 +64,17 @@ func _prepare() -> void:
 		var h := rng.randf_range(4, 14)
 		town.append([Vector2(rng.randf_range(-10, 640), rng.randf_range(30, 370)), Vector2(w, h), rng.randf()])
 	particles.clear()
+	fallen.clear()
+	theme = THEMES.get(str(sim.level.get("theme", "city")), THEMES["city"])
+	cliff_edges.clear()
+	for rd in sim.roads:
+		var poly: PackedVector2Array = rd["poly"]
+		for i in poly.size():
+			var a := poly[i]
+			var b := poly[(i + 1) % poly.size()]
+			var e := b - a
+			if Vector2(e.y, -e.x).y > 0.0001 and e.length() > 4.0:
+				cliff_edges.append([a, b])
 
 func burst(p: Vector2, z: float, n: int, color: Color, spd := 60.0, up := 60.0) -> void:
 	for i in n:
@@ -57,13 +87,51 @@ func _process(delta: float) -> void:
 	flash = max(0.0, flash - delta * 4.0)
 	shake = max(0.0, shake - delta * 3.0)
 	position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * shake * 2.0
+	squash = max(0.0, squash - delta)
 	for pt in particles:
 		pt["p"] += pt["v"] * delta
 		pt["vz"] -= 300.0 * delta
-		pt["z"] = max(0.0, pt["z"] + pt["vz"] * delta)
+		pt["z"] = pt["z"] + pt["vz"] * delta
+		if not pt.get("fall", false):
+			pt["z"] = max(0.0, pt["z"])
 		pt["life"] -= delta
 	particles = particles.filter(func(pt): return pt["life"] > 0.0)
+	if sim:
+		_spawn_ambient(delta)
 	queue_redraw()
+
+func _spawn_ambient(delta: float) -> void:
+	# drift sparks from the rear tyres; colour shows how long the drift has been held
+	if sim.drifting and sim.state == Sim.RUNNING:
+		var held := sim.drift_ticks * Sim.DT
+		var col := Color("#d9d6e6")
+		if held >= 1.0:
+			col = Color("#6ad1ff")
+		elif held >= T.TURBO_DRIFT_TIME:
+			col = Color("#ffd166")
+		var f := sim.forward()
+		for side in [-1.0, 1.0]:
+			var rear: Vector2 = sim.pos - f * 5.0 + f.orthogonal() * side * 4.5
+			particles.append({"p": rear, "z": 0.5, "v": -f * randf_range(30, 70) + f.orthogonal() * side * randf_range(5, 25),
+				"vz": randf_range(20, 50), "life": randf_range(0.08, 0.18), "c": col})
+	# turbo flames
+	if sim.turbo > 0.0 and sim.state == Sim.RUNNING:
+		var f2 := sim.forward()
+		particles.append({"p": sim.pos - f2 * 7.0, "z": 2.0 + sim.z, "v": -f2 * 50.0, "vz": 10.0, "life": 0.12,
+			"c": Color("#ff9a3c") if randf() < 0.5 else Color("#ffe08a"), "fall": true})
+	# sweeper brush dust
+	for sw in sim.sweepers:
+		if sw["type"] == "path" and randf() < 0.25 and sim.started:
+			particles.append({"p": sw["pos"] - sw["dir"] * 6.0, "z": 0.5, "v": -sw["dir"] * 15.0 + Vector2(randf_range(-8, 8), randf_range(-8, 8)),
+				"vz": 15.0, "life": 0.3, "c": Color(0.7, 0.66, 0.6, 0.7)})
+	# pebbles crumbling off the cliffs
+	pebble_t -= delta
+	if pebble_t <= 0.0 and not cliff_edges.is_empty():
+		pebble_t = randf_range(0.15, 0.4)
+		var e: Array = cliff_edges[randi() % cliff_edges.size()]
+		var p: Vector2 = (e[0] as Vector2).lerp(e[1], randf())
+		particles.append({"p": p, "z": -Gfx.ROAD_THICK - 1.0, "v": Vector2.ZERO, "vz": -10.0, "life": 0.9,
+			"c": Color(0.42, 0.37, 0.34), "fall": true})
 
 # ---------------------------------------------------------------------------
 func _draw() -> void:
@@ -76,10 +144,16 @@ func _draw() -> void:
 	var falling_behind := sim.state == Sim.FELL and sim.z < -3.0
 	if falling_behind:
 		_draw_kart()
-	for rd in sim.roads:
-		_draw_road_sides(rd)
 	for i in sim.roads.size():
-		_draw_road_top(sim.roads[i], speckles[i] if i < speckles.size() else PackedVector2Array())
+		if _piece_xform(i):
+			_draw_road_sides(sim.roads[i])
+	for i in sim.roads.size():
+		if _piece_xform(i):
+			_draw_road_top(sim.roads[i], speckles[i] if i < speckles.size() else PackedVector2Array())
+	draw_set_transform(Vector2.ZERO)
+	for b in sim.boosts:
+		_draw_boost(b)
+	_draw_landing_flash()
 	_draw_finish_flat()
 	if show_paths:
 		for sw in sim.sweepers:
@@ -89,11 +163,19 @@ func _draw() -> void:
 	_draw_skids()
 	for i in range(1, trace.size(), 2):
 		draw_line(Gfx.proj(trace[i - 1]), Gfx.proj(trace[i]), Color(0.3, 1.0, 0.6, 0.8))
+	if preview_on:
+		_draw_preview()
 	# Shadows on the ground plane
+	for g in ghosts:
+		Gfx.shadow(self, g.pos + Vector2(1.5, 1.5), T.KART_HALF_LEN, T.KART_HALF_WID, g.heading, 0.12)
 	if sim.state != Sim.FELL:
 		Gfx.shadow(self, sim.pos + Vector2(1.5, 1.5), T.KART_HALF_LEN + 0.5, T.KART_HALF_WID + 0.5, sim.heading, 0.42 if sim.z > 0.5 else 0.3)
 	for sw in sim.sweepers:
 		draw_colored_polygon(Gfx.ellipse(sw["pos"] + Vector2(1.5, 1.5), T.SWEEPER_R + 0.5), Color(0, 0, 0, 0.3))
+		if Options.get_opt("colorblind"):
+			var ring := Gfx.ellipse(sw["pos"], T.SWEEPER_R + T.KART_HIT_R, 0.0, 16)
+			ring.append(ring[0])
+			draw_polyline(ring, Color("#ffe14d"), 1.0)
 	# Depth-sorted upright objects
 	var items: Array = []
 	for s in sim.spikes:
@@ -106,7 +188,12 @@ func _draw() -> void:
 		if c["z"] > -40.0:
 			items.append([c["pos"].y, _draw_cone.bind(c)])
 	for sw in sim.sweepers:
-		items.append([sw["pos"].y, _draw_sweeper.bind(sw)])
+		if sw["type"] == "arm":
+			items.append([sw["c"].y, _draw_arm.bind(sw)])
+		else:
+			items.append([sw["pos"].y, _draw_sweeper.bind(sw)])
+	for g in ghosts:
+		items.append([g.pos.y, _draw_ghost.bind(g)])
 	if str(sim.level["finish"].get("style", "flag")) == "button":
 		items.append([sim.finish_box.get_center().y, _draw_button])
 	else:
@@ -127,17 +214,52 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, Gfx.VIEW), Color(1, 1, 1, flash * 0.35))
 
 func _draw_void() -> void:
-	var bands := [Color("#141225"), Color("#17142a"), Color("#1a172f"), Color("#1d1934")]
+	var th: Dictionary = theme if not theme.is_empty() else THEMES["city"]
+	var bands: Array = th["bands"]
 	for i in bands.size():
-		draw_rect(Rect2(0, i * 90, 640, 90), bands[i])
+		draw_rect(Rect2(0, i * 90, 640, 90), Color(bands[i]))
+	var tint: Color = th["tint"]
+	var kind: String = th["town"]
 	for b in town:
 		var p: Vector2 = b[0]
 		var s: Vector2 = b[1]
-		var shade: float = 0.16 + b[2] * 0.08
-		draw_rect(Rect2(p, s), Color(shade * 0.9, shade * 0.85, shade * 1.3))
-		draw_rect(Rect2(p, Vector2(s.x, 2)), Color(shade * 1.3, shade * 1.2, shade * 1.6))
-		if b[2] > 0.6:
-			draw_rect(Rect2(p + Vector2(2, 4), Vector2(1, 1)), Color("#6d5a3a"))
+		var r: float = b[2]
+		var shade: float = 0.13 + r * 0.07
+		var col := Color(shade * tint.r, shade * tint.g, shade * tint.b)
+		match kind:
+			"trees":
+				draw_circle(p + s * 0.5, s.y * 0.6, col)
+				draw_circle(p + s * 0.5 + Vector2(-1, -1), s.y * 0.35, col.lightened(0.12))
+			"roofs":
+				draw_rect(Rect2(p + Vector2(0, s.y * 0.4), Vector2(s.x, s.y * 0.6)), col)
+				draw_colored_polygon(PackedVector2Array([p + Vector2(-1, s.y * 0.4), p + Vector2(s.x * 0.5, 0), p + Vector2(s.x + 1, s.y * 0.4)]), col.lightened(0.15))
+				if r > 0.5:
+					draw_rect(Rect2(p + Vector2(2, s.y * 0.6), Vector2(2, 2)), Color("#8a7340"))
+			"grid":
+				draw_rect(Rect2(p, s), col)
+				for k in int(s.x / 4):
+					if fmod(r * 13.0 + k, 3.0) < 1.2:
+						draw_rect(Rect2(p + Vector2(1 + k * 4, 2), Vector2(1, 1)), Color("#9fb6e0") * 0.6)
+				if r > 0.85:
+					var on := fmod(t_anim * 0.5 + r * 7.0, 1.0) < 0.5
+					draw_rect(Rect2(p + Vector2(s.x, -2), Vector2(1, 1)), Color("#ff4040") if on else Color("#40ff70"))
+			"works":
+				draw_rect(Rect2(p, Vector2(s.x, 2)), col.lightened(0.1))
+				if r > 0.55:
+					for k in int(s.x / 3):
+						draw_rect(Rect2(p + Vector2(k * 3, -2), Vector2(1, 2)), Color("#b5642a") * 0.7 if k % 2 == 0 else Color("#7a6a5a") * 0.7)
+				else:
+					draw_rect(Rect2(p + Vector2(0, 2), s * Vector2(1, 0.5)), col.darkened(0.2))
+			"pipes":
+				draw_rect(Rect2(p, Vector2(s.x, 3)), col)
+				draw_rect(Rect2(p + Vector2(s.x * 0.4, 0), Vector2(3, s.y)), col.lightened(0.1))
+				if r > 0.7 and int(t_anim * 2.0 + r * 10.0) % 2 == 0:
+					draw_rect(Rect2(p + Vector2(1, -1), Vector2(1, 1)), Color("#ff6a3a"))
+			_:
+				draw_rect(Rect2(p, s), col)
+				draw_rect(Rect2(p, Vector2(s.x, 2)), col.lightened(0.2))
+				if r > 0.6:
+					draw_rect(Rect2(p + Vector2(2, 4), Vector2(1, 1)), Color("#6d5a3a"))
 
 func _draw_road_sides(rd: Dictionary) -> void:
 	var poly: PackedVector2Array = rd["poly"]
@@ -150,11 +272,17 @@ func _draw_road_sides(rd: Dictionary) -> void:
 		var nrm := Vector2(e.y, -e.x)
 		if nrm.y <= 0.0001:
 			continue
-		var q := PackedVector2Array([Gfx.proj(a), Gfx.proj(b), Gfx.proj(b, -Gfx.ROAD_THICK), Gfx.proj(a, -Gfx.ROAD_THICK)])
-		draw_colored_polygon(q, Gfx.shade(side, nrm))
-		# exposed strata line and crumbly underside
-		draw_line(Gfx.proj(a, -3.5), Gfx.proj(b, -3.5), Gfx.shade(Color("#5d5147"), nrm))
-		draw_line(Gfx.proj(a, -Gfx.ROAD_THICK), Gfx.proj(b, -Gfx.ROAD_THICK), Color("#121020"))
+		# cliff face with a ragged, crumbly bottom edge
+		var steps := maxi(1, int(e.length() / 4.0))
+		var face := PackedVector2Array([Gfx.proj(a), Gfx.proj(b)])
+		for k in range(steps, -1, -1):
+			var q := a.lerp(b, float(k) / steps)
+			var jag := fmod(absf(q.x * 12.9898 + q.y * 78.233), 1.0) * 5.0
+			face.append(Gfx.proj(q, -Gfx.ROAD_THICK - jag))
+		draw_colored_polygon(face, Gfx.shade(side, nrm))
+		# asphalt layer, strata and soil
+		draw_line(Gfx.proj(a, -2.5), Gfx.proj(b, -2.5), Gfx.shade(Color("#5d5147"), nrm))
+		draw_line(Gfx.proj(a, -8.0), Gfx.proj(b, -8.0), Gfx.shade(Color("#3b3035"), nrm))
 
 func _road_color(style: String) -> Color:
 	match style:
@@ -187,6 +315,8 @@ func _draw_road_top(rd: Dictionary, spk: PackedVector2Array) -> void:
 		var ring := Gfx.ngon(c, r * 0.62, 24)
 		for i in range(0, 24, 2):
 			draw_line(Gfx.proj(ring[i]), Gfx.proj(ring[(i + 1) % 24]), Color(LINE, 0.5))
+	if rd["crumble"] > 0.0:
+		_draw_cracks(rd)
 	# crisp lit edge against the drop
 	var pp := Gfx.ppoly(poly)
 	pp.append(pp[0])
@@ -286,7 +416,12 @@ func _draw_spike_base(s: Dictionary) -> void:
 	draw_colored_polygon(Gfx.ppoly(poly), Color("#3a1d26"))
 	var pp := Gfx.ppoly(poly)
 	pp.append(pp[0])
-	draw_polyline(pp, Color("#ff5a4f"), 1.0)
+	if Options.get_opt("colorblind"):
+		draw_polyline(pp, Color("#ffe14d"), 2.0)
+		for k in range(0, pp.size() - 1, 2):
+			draw_line(pp[k], pp[k + 1], Color("#1b1b22"), 2.0)
+	else:
+		draw_polyline(pp, Color("#ff5a4f"), 1.0)
 
 func _draw_kerb(s: Dictionary) -> void:
 	var src: Dictionary = s["src"]
@@ -338,8 +473,13 @@ func _draw_sweeper(sw: Dictionary) -> void:
 	for k in 3:
 		var a := t_anim * 12.0 + k * TAU / 3.0
 		draw_line(Gfx.proj(bc, 2.0), Gfx.proj(bc + Vector2.from_angle(a) * 3.8, 2.0), Color("#9fc2ff"))
-	# body
-	Gfx.prism(self, Gfx.ngon(p, 6.0, 8, yaw + PI / 8), 0.5, 5.5, Color("#f0bd2d"), Color("#c6901a"))
+	# body (bobs as it works)
+	var bob := absf(sin(t_anim * 9.0)) * 0.8
+	Gfx.prism(self, Gfx.ngon(p, 6.0, 8, yaw + PI / 8), 0.5 + bob, 5.5, Color("#f0bd2d"), Color("#c6901a"))
+	if sim.state == Sim.RUNNING and sim.pos.distance_to(p) < 18.0:
+		var ex := Gfx.proj(p, 14.0)
+		draw_rect(Rect2(ex + Vector2(0, -5), Vector2(2, 4)), Color("#ffe14d"))
+		draw_rect(Rect2(ex + Vector2(0, 0), Vector2(2, 1)), Color("#ffe14d"))
 	# black hazard stripes on the lid
 	for k in [-1, 1]:
 		var a: Vector2 = p + d.orthogonal() * 2.4 * k
@@ -359,9 +499,22 @@ func _draw_skids() -> void:
 
 func _draw_kart() -> void:
 	var yaw := sim.heading + sim.spin
-	draw_kart(self, sim.pos, sim.z, yaw, sim.steer_in, Color("#1fb5ad"))
+	var sq := Vector2.ONE
+	if squash > 0.0:
+		var k := squash / 0.14
+		sq = Vector2(1.0 + 0.22 * k, 1.0 - 0.32 * k)
+	elif sim.airborne:
+		var u := sim.z / T.HOP_HEIGHT
+		sq = Vector2(1.0 - 0.06 * u, 1.0 + 0.18 * u)
+	var lean := float(sim.drift_dir) * 1.1 if sim.drifting else 0.0
+	draw_kart(self, sim.pos, sim.z, yaw, sim.steer_in, kart_body, sq, lean)
 
-static func draw_kart(ci: CanvasItem, pos: Vector2, z: float, heading: float, steer: float, body: Color) -> void:
+func _draw_ghost(g: Sim) -> void:
+	if g.state == Sim.FELL and g.z < -20.0:
+		return
+	draw_kart(self, g.pos, g.z, g.heading, g.steer_in, Color("#e8e6ff"), Vector2.ONE, 0.0, ghost_alpha)
+
+static func draw_kart(ci: CanvasItem, pos: Vector2, z: float, heading: float, steer: float, body: Color, sq := Vector2.ONE, lean := 0.0, alpha := 1.0) -> void:
 	var yaw: float = round(heading / (TAU / 32.0)) * (TAU / 32.0)  # 32 sprite headings
 	var parts := [
 		# local centre, z0, size(len, wid, height), top colour, side colour, extra yaw
@@ -378,15 +531,24 @@ static func draw_kart(ci: CanvasItem, pos: Vector2, z: float, heading: float, st
 	]
 	var rot := []
 	for pr in parts:
-		var c: Vector2 = pos + (pr[0] as Vector2).rotated(yaw)
+		var local: Vector2 = (pr[0] as Vector2) * sq.x
+		if pr[1] >= 2.5:
+			local.y += lean          # upper body leans into the drift
+		var c: Vector2 = pos + local.rotated(yaw)
 		rot.append([c.y + pr[1] * 0.08, c, pr])
 	rot.sort_custom(func(a, b): return a[0] < b[0])
 	for r in rot:
 		var pr: Array = r[2]
-		Gfx.box(ci, r[1], z + pr[1], pr[2], yaw + pr[5], pr[3], pr[4])
+		var size: Vector3 = pr[2] * Vector3(sq.x, sq.x, sq.y)
+		var top: Color = pr[3]
+		var side: Color = pr[4]
+		if alpha < 1.0:
+			top = Color(top, alpha)
+			side = Color(side, alpha)
+		Gfx.box(ci, r[1], z + pr[1] * sq.y, size, yaw + pr[5], top, side)
 	# nose number stripe
 	var tip := pos + Vector2(7.2, 0).rotated(yaw)
-	ci.draw_line(Gfx.proj(tip + Vector2(0, -1.5).rotated(yaw), z + 2.6), Gfx.proj(tip + Vector2(0, 1.5).rotated(yaw), z + 2.6), body)
+	ci.draw_line(Gfx.proj(tip + Vector2(0, -1.5).rotated(yaw), z + 2.6 * sq.y), Gfx.proj(tip + Vector2(0, 1.5).rotated(yaw), z + 2.6 * sq.y), Color(body, alpha))
 
 # --- The roadworks machine (stage 6 backdrop) ---------------------------
 func _machine_anchor() -> Vector2:
@@ -438,3 +600,114 @@ func _draw_machine_back() -> void:
 func _draw_machine_front() -> void:
 	# giant roller drum that eats bends (sits left of the route)
 	pass
+
+
+# --- Feel and readability helpers ----------------------------------------------
+## Sets the draw offset for road piece i (crumbled pieces fall away, the ending
+## re-assembles the roads). Returns false when the piece is not drawn.
+func _piece_xform(i: int) -> bool:
+	var rd: Dictionary = sim.roads[i]
+	var off := Vector2.ZERO
+	if rd["gone"]:
+		if not fallen.has(i):
+			fallen[i] = t_anim
+		var ft: float = t_anim - fallen[i]
+		if ft > 0.7:
+			draw_set_transform(Vector2.ZERO)
+			return false
+		off.y += ft * ft * 260.0
+	else:
+		fallen.erase(i)
+		if rd["crumble"] > 0.0 and rd["touch"] >= 0.0:
+			off += Vector2(randf_range(-1, 1), randf_range(-1, 1)).round()
+	if assemble < 1.0:
+		var seed := float(i) * 1.618
+		off += Vector2(cos(seed * 5.0), sin(seed * 3.0) - 1.4) * 260.0 * pow(1.0 - assemble, 2.0)
+	draw_set_transform(off)
+	return true
+
+func _draw_cracks(rd: Dictionary) -> void:
+	var box: Rect2 = rd["box"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(box.position.x * 31.0 + box.position.y * 7.0)
+	var col := Color("#1d1b26")
+	for k in 4:
+		var p := Vector2(rng.randf_range(box.position.x, box.end.x), rng.randf_range(box.position.y, box.end.y))
+		if not Geometry2D.is_point_in_polygon(p, rd["poly"]):
+			continue
+		for j in 4:
+			var q := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(3, 7)
+			if not Geometry2D.is_point_in_polygon(q, rd["poly"]):
+				break
+			draw_line(Gfx.proj(p), Gfx.proj(q), col, 1.0)
+			p = q
+	var warn: bool = rd["touch"] >= 0.0
+	var pp := Gfx.ppoly(rd["poly"])
+	pp.append(pp[0])
+	draw_polyline(pp, Color("#ff9a3c") if warn else Color("#b0866a"), 1.0)
+
+func _draw_boost(b: Dictionary) -> void:
+	var src: Dictionary = b["src"]
+	draw_colored_polygon(Gfx.ppoly(b["poly"]), Color("#3b2d1a"))
+	var ang := deg_to_rad(float(src.get("angle", 0.0)))
+	var d := Vector2.from_angle(ang)
+	var c := Geom.v(src)
+	var length := float(src.get("w", 30.0))
+	var half := float(src.get("h", 20.0)) * 0.35
+	var scroll := fmod(t_anim * 30.0, 8.0)
+	var s := -length * 0.5 + scroll
+	while s < length * 0.5 - 3.0:
+		var m := c + d * s
+		var col := Color("#ffb020") if int((s - scroll) / 8.0) % 2 == 0 else Color("#ff6a2a")
+		draw_line(Gfx.proj(m - d * 3.0 + d.orthogonal() * half), Gfx.proj(m), col, 1.0)
+		draw_line(Gfx.proj(m - d * 3.0 - d.orthogonal() * half), Gfx.proj(m), col, 1.0)
+		s += 8.0
+
+func _draw_arm(sw: Dictionary) -> void:
+	var c: Vector2 = sw["c"]
+	var d: Vector2 = sw["dir"]
+	var length: float = sw["len"]
+	Gfx.prism(self, Gfx.ngon(c, 5.0, 8), 0.0, 7.0, Color("#f0bd2d"), Color("#c6901a"))
+	var mid := c + d * length * 0.5
+	Gfx.box(self, mid, 4.0, Vector3(length, T.ARM_HALF_WID * 2.0, 3.0), d.angle(), Color("#e8e4da"), Color("#a9a49a"))
+	for k in int(length / 8.0):
+		var p := c + d * (6.0 + k * 8.0)
+		draw_line(Gfx.proj(p + d.orthogonal() * 2.0, 7.0), Gfx.proj(p - d.orthogonal() * 2.0, 7.0), Color("#26222b"))
+	var tip: Vector2 = sw["tip"]
+	Gfx.prism(self, Gfx.ngon(tip, 3.5, 8, t_anim * 9.0), 0.0, 3.0, Color("#3f78d6"), Color("#2b4f94"))
+	var blink := int(t_anim * 6.0) % 2 == 0
+	Gfx.box(self, c, 7.0, Vector3(2.4, 2.4, 2.6), 0.0, Color("#ffb020") if blink else Color("#a0601a"))
+	if Options.get_opt("colorblind"):
+		draw_line(Gfx.proj(c), Gfx.proj(tip), Color("#ffe14d"), 1.0)
+
+func _draw_preview() -> void:
+	if sim.state != Sim.RUNNING or not (sim.drifting or sim.airborne):
+		return
+	var pr := sim.predict_hop()
+	if pr.is_empty():
+		return
+	var pts: Array = pr["pts"]
+	for i in range(0, pts.size(), 3):
+		var q: Vector3 = pts[i]
+		draw_rect(Rect2(Gfx.proj(Vector2(q.x, q.y), q.z).floor(), Vector2(1, 1)), Color(1, 1, 1, 0.55))
+	var col := Color("#5dff8f") if pr["ok"] else Color("#ff5a4f")
+	var fp := Gfx.ppoly(Geom.rect_poly(pr["land"], Vector2(T.KART_HALF_LEN * 2.0, T.KART_HALF_WID * 2.0), pr["heading"]))
+	fp.append(fp[0])
+	draw_polyline(fp, Color(col, 0.85), 1.0)
+
+## While airborne, the road piece under the predicted landing pulses so the
+## edges you are about to land near stand out.
+func _draw_landing_flash() -> void:
+	if not sim.airborne:
+		return
+	var pr := sim.predict_hop()
+	if pr.is_empty():
+		return
+	var land: Vector2 = pr["land"]
+	var pulse := 0.5 + 0.5 * sin(t_anim * 30.0)
+	for rd in sim.roads:
+		if rd["gone"] or not Geom.point_hits(land, rd["poly"], rd["box"], 6.0):
+			continue
+		var pp := Gfx.ppoly(rd["poly"])
+		pp.append(pp[0])
+		draw_polyline(pp, Color(1, 1, 1, 0.35 + 0.45 * pulse), 1.0)

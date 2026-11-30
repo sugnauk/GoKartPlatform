@@ -20,18 +20,24 @@ func _ready() -> void:
 	sounds["ui"] = _make(0.05, func(t, i): return _sq(t, 880.0) * 0.2 * _env(t, 0.001, 0.05))
 	sounds["rumble"] = _make(1.2, func(t, i): return (_noise() * 0.4 + sin(TAU * 38.0 * t) * 0.6) * _env(t, 0.2, 1.2))
 	sounds["powerdown"] = _make(1.6, func(t, i): return (_saw(t, 220.0 * pow(0.12, t / 1.6)) * 0.35 + _noise() * 0.1 * (1.0 - t / 1.6)) * _env(t, 0.01, 1.6))
+	sounds["land_edge"] = _make(0.14, func(t, i): return (_sq(t, 70.0 - t * 200.0) * 0.6 + _noise() * 0.5) * _env(t, 0.001, 0.14))
+	sounds["turbo"] = _make(0.3, func(t, i): return (_noise() * 0.35 * sin(PI * t / 0.3) + _saw(t, 200.0 + t * 900.0) * 0.15) * _env(t, 0.02, 0.3))
+	sounds["bump"] = _make(0.08, func(t, i): return (_sq(t, 120.0) * 0.4 + _noise() * 0.3) * _env(t, 0.001, 0.08))
 	sounds["clank"] = _make(0.25, func(t, i): return (_sq(t, 160.0) * 0.4 + _noise() * 0.5) * _env(t, 0.001, 0.25))
-	for i in 8:
+	for i in 10:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		players.append(p)
 	engine = AudioStreamPlayer.new()
 	engine.stream = _make_engine()
 	engine.volume_db = -14.0
+	engine.bus = "SFX"
 	add_child(engine)
 	skid = AudioStreamPlayer.new()
-	skid.stream = sounds["skid"]
-	skid.volume_db = -6.0
+	skid.stream = _make_screech()
+	skid.volume_db = -60.0
+	skid.bus = "SFX"
 	add_child(skid)
 
 func _noise() -> float:
@@ -84,10 +90,6 @@ func _make_engine() -> AudioStreamWAV:
 func play(name: String, pitch := 1.0, vol_db := 0.0) -> void:
 	if not sounds.has(name):
 		return
-	if name == "skid":
-		skid.pitch_scale = pitch
-		skid.play()
-		return
 	for p in players:
 		if not p.playing:
 			p.stream = sounds[name]
@@ -95,6 +97,37 @@ func play(name: String, pitch := 1.0, vol_db := 0.0) -> void:
 			p.volume_db = vol_db
 			p.play()
 			return
+
+## Looping tyre screech while drifting; slip 0..1 drives pitch and volume.
+func set_drift(active: bool, slip: float) -> void:
+	if not active:
+		skid.volume_db = move_toward(skid.volume_db, -60.0, 6.0)
+		if skid.volume_db <= -59.0 and skid.playing:
+			skid.stop()
+		return
+	if not skid.playing:
+		skid.play()
+		skid.volume_db = -12.0
+	skid.volume_db = move_toward(skid.volume_db, lerpf(-14.0, -5.0, slip), 3.0)
+	skid.pitch_scale = lerpf(0.85, 1.25, slip)
+
+func _make_screech() -> AudioStreamWAV:
+	var n := int(RATE * 0.5)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var f := 1.0
+	for i in n:
+		var t := float(i) / RATE
+		f = f * 0.7 + _noise() * 0.3
+		var s := f * 0.45 * (0.7 + 0.3 * sin(TAU * 26.0 * t)) + sin(TAU * 1180.0 * t) * 0.12 * (0.6 + 0.4 * sin(TAU * 6.0 * t))
+		data.encode_s16(i * 2, int(clampf(s, -1, 1) * 26000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = n
+	return w
 
 func set_engine(active: bool, speed_frac: float, airborne: bool) -> void:
 	if not active:

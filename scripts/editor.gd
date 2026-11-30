@@ -14,6 +14,8 @@ const TOOLS := [
 	["hub", "Spike hub", "6"],
 	["kerb", "Kerb (low wall)", "7"],
 	["sweeper", "Sweeper", "8"],
+	["arm", "Sweeper arm", "Y"],
+	["boost", "Boost strip", "B"],
 	["cone", "Cone", "9"],
 	["start", "Start", "0"],
 	["finish", "Finish", "F"],
@@ -246,6 +248,12 @@ func _place(p: Vector2) -> void:
 		"sweeper":
 			level["sweepers"].append({"path": [[x - 30.0, y], [x + 30.0, y]], "speed": 50.0, "phase": 0.0, "loop": false})
 			sel = {"kind": "sweepers", "i": level["sweepers"].size() - 1, "pt": -1}
+		"arm":
+			level["sweepers"].append({"type": "arm", "x": x, "y": y, "len": 40.0, "speed": 90.0, "phase": 0.0})
+			sel = {"kind": "sweepers", "i": level["sweepers"].size() - 1, "pt": -1}
+		"boost":
+			level["boosts"].append({"type": "rect", "x": x, "y": y, "w": 40.0, "h": 22.0, "angle": 0.0})
+			sel = {"kind": "boosts", "i": level["boosts"].size() - 1}
 		"cone":
 			level["cones"].append([x, y])
 			sel = {"kind": "cones", "i": level["cones"].size() - 1}
@@ -267,7 +275,12 @@ func _place(p: Vector2) -> void:
 # --- Hit testing ------------------------------------------------------------
 func _hit(p: Vector2) -> Dictionary:
 	for i in range(level["sweepers"].size() - 1, -1, -1):
-		var pts: Array = level["sweepers"][i]["path"]
+		var swd: Dictionary = level["sweepers"][i]
+		if swd.get("type", "path") == "arm":
+			if p.distance_to(Geom.v(swd)) < float(swd["len"]):
+				return {"kind": "sweepers", "i": i, "pt": -1}
+			continue
+		var pts: Array = swd["path"]
 		for k in pts.size():
 			if p.distance_to(Vector2(pts[k][0], pts[k][1])) < 6.0:
 				return {"kind": "sweepers", "i": i, "pt": k}
@@ -288,6 +301,10 @@ func _hit(p: Vector2) -> Dictionary:
 		var poly := Geom.shape_poly(level["spikes"][i])
 		if Geom.point_hits(p, poly, Geom.aabb(poly), 3.0):
 			return {"kind": "spikes", "i": i}
+	for i in range(level.get("boosts", []).size() - 1, -1, -1):
+		var bpoly := Geom.shape_poly(level["boosts"][i])
+		if Geom.point_hits(p, bpoly, Geom.aabb(bpoly), 0.0):
+			return {"kind": "boosts", "i": i}
 	var fp := Geom.shape_poly(level["finish"])
 	if Geom.point_hits(p, fp, Geom.aabb(fp), 0.0):
 		return {"kind": "finish"}
@@ -338,6 +355,10 @@ func _drag_to(p: Vector2) -> void:
 	match sel["kind"]:
 		"cones":
 			level["cones"][sel["i"]] = [o[0] + d.x, o[1] + d.y]
+		"sweepers" when not o.has("path"):
+			var it2: Dictionary = _item()
+			it2["x"] = float(o["x"]) + d.x
+			it2["y"] = float(o["y"]) + d.y
 		"sweepers":
 			var sw: Dictionary = level["sweepers"][sel["i"]]
 			var pts := []
@@ -433,6 +454,8 @@ func _resize(amount: float, other_axis: bool) -> void:
 	elif it.has("w"):
 		var key := "h" if other_axis else "w"
 		it[key] = max(2.0, float(it[key]) + amount)
+	elif it.has("len"):
+		it["len"] = max(8.0, float(it["len"]) + amount)
 	elif it.has("speed"):
 		it["speed"] = max(5.0, float(it["speed"]) + amount)
 	_after_change(true)
@@ -489,7 +512,7 @@ func _num_field(it, key: String, lo: float, hi: float, step := 1.0) -> void:
 	sp.min_value = lo
 	sp.max_value = hi
 	sp.step = step
-	sp.value = float(it[key])
+	sp.value = float(it.get(key, 0.0)) if typeof(it) == TYPE_DICTIONARY else float(it[key])
 	sp.custom_minimum_size = Vector2(140, 0)
 	sp.get_line_edit().add_theme_font_size_override("font_size", 14)
 	sp.value_changed.connect(func(v):
@@ -543,6 +566,23 @@ func _refresh_props() -> void:
 			else: level.erase("decor")
 			_after_change())
 		props.add_child(cb)
+		_prop_label("Theme", Color("#c9c6e6"), 13)
+		_option_field(level, "theme", ["city", "kart", "suburb", "roundabout", "roadworks", "machine"], "city")
+		_prop_label("Medal times: gold / silver / bronze (s)", Color("#c9c6e6"), 13)
+		if not level.has("targets") or level["targets"].size() != 3:
+			level["targets"] = [5.0, 6.0, 8.0]
+		var tg: Array = level["targets"]
+		for k in 3:
+			var sp := SpinBox.new()
+			sp.min_value = 0.5
+			sp.max_value = 120.0
+			sp.step = 0.1
+			sp.value = float(tg[k])
+			sp.get_line_edit().add_theme_font_size_override("font_size", 14)
+			var kk := k
+			sp.value_changed.connect(func(v): tg[kk] = v)
+			props.add_child(sp)
+		_btn(props, "Check level", _show_check, "Look for gaps that are too small or too far to hop")
 		var n := "%d road pieces, %d hazards, %d sweepers, %d cones" % [level["pieces"].size(), level["spikes"].size(), level["sweepers"].size(), level["cones"].size()]
 		_prop_label(n, Color("#9a98b5"), 13)
 		return
@@ -554,12 +594,24 @@ func _refresh_props() -> void:
 			_shape_fields(it)
 			_prop_label("Style", Color("#c9c6e6"), 13)
 			_option_field(it, "style", STYLES, "road")
+			_prop_label("Crumbles this many seconds after you touch it (0 = solid)", Color("#c9c6e6"), 13)
+			_num_field(it, "crumble", 0, 10, 0.05)
+		"boosts":
+			_prop_label("Boost strip (triggers a mini-turbo)")
+			_shape_fields(it)
 		"spikes":
 			var style := str(it.get("style", "spikes"))
 			_prop_label("Kerb (low wall)" if style == "kerb" else "Spikes")
 			_shape_fields(it)
 			if it.get("type", "rect") == "rect":
 				_option_field(it, "style", ["spikes", "kerb"], "spikes")
+		"sweepers" when it.get("type", "path") == "arm":
+			_prop_label("Sweeper arm (rotates round its hub)")
+			_num_field(it, "x", -50, 550, 1)
+			_num_field(it, "y", -50, 400, 1)
+			_num_field(it, "len", 8, 200, 1)
+			_num_field(it, "speed", -720, 720, 5)
+			_num_field(it, "phase", 0, 1, 0.01)
 		"sweepers":
 			_prop_label("Sweeper")
 			_num_field(it, "speed", 5, 400, 1)
@@ -658,7 +710,7 @@ func _overlay(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(Gfx.proj(c) - Vector2(3, 6), Vector2(6, 5)), Color("#fff3c4"))
 	# sweeper waypoints
 	for sw in level["sweepers"]:
-		for q in sw["path"]:
+		for q in sw.get("path", []):
 			ci.draw_rect(Rect2(Gfx.proj(Vector2(q[0], q[1])) - Vector2(2, 2), Vector2(4, 4)), Color("#ffb020"))
 	# selection
 	if not sel.is_empty():
@@ -667,6 +719,8 @@ func _overlay(ci: CanvasItem) -> void:
 		match sel["kind"]:
 			"cones":
 				ci.draw_polyline(_closed(Gfx.ellipse(Vector2(it[0], it[1]), 7.0)), col, 1.0)
+			"sweepers" when it.get("type", "path") == "arm":
+				ci.draw_polyline(_closed(Gfx.ellipse(Geom.v(it), float(it["len"]), 0.0, 32)), col, 1.0)
 			"sweepers":
 				for k in it["path"].size():
 					var q: Array = it["path"][k]
@@ -678,6 +732,11 @@ func _overlay(ci: CanvasItem) -> void:
 				ci.draw_polyline(_closed(Gfx.ellipse(Geom.v(it), 8.0)), col, 1.0)
 			_:
 				ci.draw_polyline(_closed(Gfx.ppoly(Geom.shape_poly(it))), col, 1.0)
+				if sel["kind"] == "pieces":
+					# how far a full-speed hop can reach from this piece
+					var reach := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * T.HOP_TIME
+					for ring in Geometry2D.offset_polygon(Geom.shape_poly(it), reach):
+						ci.draw_polyline(_closed(Gfx.ppoly(ring)), Color(0.5, 1.0, 0.7, 0.3), 1.0)
 	# hop reach rings at the cursor: measured hop length at drift speed (and at a slower 180 u/s)
 	if show_reach and tool == "select" and not dragging:
 		var full := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * T.HOP_TIME
@@ -709,6 +768,44 @@ func _problems() -> Array:
 			out.append("Some road is outside the camera frame.")
 			break
 	return out
+
+## Gaps between road pieces: too narrow (looks like a gap but barely matters)
+## or too wide (farther than a full-speed hop reaches).
+func _check() -> Array:
+	var out := _problems()
+	var polys := []
+	for p in level["pieces"]:
+		polys.append(Geom.shape_poly(p))
+	var reach := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * T.HOP_TIME
+	for i in polys.size():
+		var nearest := INF
+		for j in polys.size():
+			if i == j:
+				continue
+			var d := _poly_dist(polys[i], polys[j])
+			nearest = min(nearest, d)
+			if j > i and d > 0.5 and d < 10.0:
+				out.append("Pieces %d and %d are only %.0f u apart: widen the gap (14+) or join them." % [i + 1, j + 1, d])
+		if polys.size() > 1 and nearest > reach - 8.0:
+			out.append("Piece %d is %.0f u from its nearest neighbour: a full-speed hop only reaches about %.0f u." % [i + 1, nearest, reach])
+	return out
+
+func _poly_dist(a: PackedVector2Array, b: PackedVector2Array) -> float:
+	if not Geometry2D.intersect_polygons(a, b).is_empty():
+		return 0.0
+	var best := INF
+	for p in a:
+		best = min(best, Geom.dist_to_poly_edge(p, b))
+	for p in b:
+		best = min(best, Geom.dist_to_poly_edge(p, a))
+	return best
+
+func _show_check() -> void:
+	var out := _check()
+	if out.is_empty():
+		_text_dialog("Check level", "No problems found.", "Start and finish are on road, everything is inside the camera frame, and every gap looks hoppable.", false)
+	else:
+		_text_dialog("Check level", "%d things to look at:" % out.size(), "\n".join(out), false)
 
 func _state() -> Dictionary:
 	return {"level": level.duplicate(true), "path": path, "sel": sel, "undo": undo}
@@ -837,6 +934,11 @@ func _show_help() -> void:
 - H toggles the hop-reach rings: the outer ring is how far a hop at full
   drift speed carries the kart, the inner one is a slower (180 u/s) hop.
 - The faint frame is the fixed camera. Keep all road inside it.
+
+- Sweeper arm (Y) spins round its hub; Boost strip (B) gives a mini-turbo.
+- Select a road piece to see how far a hop can reach from it (green outline)
+  and set "crumble" to make it fall that many seconds after the kart touches it.
+- With nothing selected: theme, medal times and the Check level button.
 
 RULES THE GAME USES
 - The kart needs road under its footprint; gaps must be hopped.

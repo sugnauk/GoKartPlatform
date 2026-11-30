@@ -43,14 +43,36 @@ queue the next drift, which starts the moment you touch down.
 
 ## Stages
 
-| # | Stage | What it teaches | Recorded clean run |
-|---|-------|-----------------|------------------|
-| 1 | Last Lap | Drift, then hop the inside kerb onto the finish apron (tutorial prompts) | 1.1 s |
-| 2 | Broken Bend | Drift right around inside spikes, then hop to an offset landing. A late cut over the spike tip saves time | 2.6 s wide / 2.1 s cut |
-| 3 | Switchback | Right, left, right hop chain across three small landings | 1.9 s |
-| 4 | Half Donut | Swing ~190° round a spiked pad, then hop to the return strip | 2.9 s |
-| 5 | Road Crew | Hop a sweeper and the gap in one jump (fast), or take the wide line for cones | 1.9 s fast / 2.0 s wide |
-| 6 | Emergency Stop | Chain, half-donut round a broken traffic island, past a sweeper, land on the big red button | 3.7 s |
+| # | Stage | What it teaches | Scripted clean run | Gold |
+|---|-------|-----------------|------------------|------|
+| 1 | Last Lap | Take a forgiving corner, then drift and hop the inside kerb onto the finish apron (tutorial prompts) | 2.0 s | 2.0 s |
+| 2 | Broken Bend | Two spiked bends: drift round them wide, or cut across and hop to the offset landings | 3.4 s wide / 2.9 s cut | 2.9 s |
+| 3 | Switchback | Right, left, right chain, a drift U-turn, then a shorter left-right chain back | 3.9 s | 3.9 s |
+| 4 | Half Donut | Two half-donuts round spiked pads, each ending in a hop to the next strip | 4.4 s | 4.4 s |
+| 5 | Road Crew | Hop a sweeper and the gap in one jump (fast) or take the wide line for cones, then a second sweeper | 3.8 s fast / 4.1 s wide | 3.8 s |
+| 6 | Emergency Stop | Chain onto a spiked traffic island, half-donut, past a sweeper, and land on the big red button | 3.6 s | 3.6 s |
+| ★ | Detour (bonus) | Boost strip, crumbling landings and a swinging sweeper arm. Unlocks when you collect every cone in stages 1–6 | 3.6 s | 3.4 s |
+
+Every stage fits one fixed camera frame. At this speed that keeps clean runs short, between 2 and 4.5 s.
+
+### Feel and features
+- **Mini-turbo:** landing straight into a queued drift, a drift held for 0.45 s or more before the hop, or a boost
+  strip gives a short +10% burst, with flames and a whoosh.
+- **Takeoff preview:** while drifting, dots show the hop's arc and a box shows where you'd land: green for safe,
+  red for road missing or spikes. It's on by default for stages 1–2 and the editor; change it in Options. While
+  airborne, the road piece you're about to land on flashes.
+- **Juice:** drift sparks change colour with drift length (white, then gold once a turbo is charged, then blue).
+  You also get landing squash, a lean into drifts, hit-stop on cones and crashes, a small landing kick,
+  crumbling cliff pebbles and sweeper dust.
+- **Sound:** a looping tyre screech whose pitch follows the slide, distinct clean and edge landings, and
+  procedural chiptune music, one loop per stage theme.
+- **Retry loop:** a best-time ghost to race, a death counter, gold/silver/bronze medals, and a replay of every
+  attempt at once when you clear a stage.
+- **Themes:** kart track, suburb, roundabout district, roadworks yard and machine deck, each with its own
+  scenery far below. The ending puts the broken roads back together.
+- **Options:** takeoff preview, assist mode, shake, hit-stop, ghost, colour-blind hazard outlines, kart colour,
+  music and effects volume, and keyboard/pad remapping. Assist widens the timing windows and runs at 85% speed;
+  records are not saved while it's on. Three extra kart colours unlock with every cone.
 
 The story runs as follows: an intro before Stage 1, the roadworks machine's reveal after Stage 1, and an
 ending after Stage 6 that you can skip with Space/Enter. Records (fastest time, and best points with ties
@@ -60,8 +82,13 @@ going to the faster time) are saved to `user://progress.cfg` only when you clear
 
 Open **Level editor** from the title screen.
 
-- Pick a tool on the left (or press its key, 1–9, 0, F, T) and click to place: road strip, round pad,
-  L-corner, spikes, spike hub, kerb, sweeper, cone, start, finish (flag zone or big red button) and hint sign.
+- Pick a tool on the left (or press its key, 1–9, 0, Y, B, F, T) and click to place: road strip, round pad,
+  L-corner, spikes, spike hub, kerb, sweeper, sweeper arm, boost strip, cone, start, finish (flag zone or big red
+  button) and hint sign.
+- Road pieces have a **crumble** time: the piece falls that many seconds after the kart first touches it.
+- With nothing selected, you can set the theme and medal times, and use **Check level**. It warns about gaps
+  too narrow to matter, or farther than a hop reaches. Selecting a road piece outlines how far a full-speed hop
+  can reach from it.
 - **Select** lets you click and drag. Q/E rotate, -/= resize (hold Shift for the other axis), arrow keys nudge,
   Del deletes, Ctrl+D duplicates, Ctrl+Z / Ctrl+Y undo and redo. Drag a sweeper's dots to move its waypoints.
 - The faint frame shows the fixed camera. The green rings at the cursor show how far a hop carries the kart
@@ -93,7 +120,7 @@ it needs no special server headers. `docs/.gdignore` stops Godot importing the b
 godot --headless --path . -s tests/sim_tests.gd
 ```
 
-This runs 42 checks against the real simulation:
+This runs 51 checks against the real simulation:
 - jump rules (fresh press, drift-before-jump on the same tick)
 - mirrored ±12° hops, and different takeoff directions at different points in a drift
 - the queued drift starting on the touchdown tick without changing the current hop's curve
@@ -102,7 +129,8 @@ This runs 42 checks against the real simulation:
 - determinism across resets
 - share-code round trips for all six stages
 - record keeping
-- replaying the recorded keyboard-style solutions for every stage and line
+- mini-turbo, air nudge, crumbling road, sweeper arms, boost strips, takeoff-preview accuracy and exact ghost replay
+- replaying the recorded keyboard-style solutions for every stage and line, including the bonus stage
 
 The editor UI test needs a display, for example through `xvfb-run`:
 
@@ -135,6 +163,9 @@ Simulation runs at a fixed 120 Hz with collision sub-steps of 3 u or less.
 | `AIR_ALIGN` | 0.12 per tick | The nose swings to the travel direction in the air, so landings continue along the arc |
 | `JUMP_BUFFER_TICKS` / `COYOTE_TICKS` | 4 / 3 | A slightly early press, or a press just after the edge, still counts |
 | `KART_HIT_R` / `EDGE_TOLERANCE` | 3 u / 2 u | The hitbox matches the visible kart, with a small consistent grace on road edges |
+| `TURBO_MULT` / `TURBO_TIME` / `TURBO_DRIFT_TIME` | 1.10 / 0.35 s / 0.45 s | Rewards chaining and long drifts without breaking the normal lines (stages are laid out with it) |
+| `AIR_NUDGE_DEG` | 2.5° | Steer without Drift in the air for a tiny correction. The locked 12° curve is unchanged |
+| `DRIFT_RECOVER_TIME` | 0.10 s | Grip blends back after a drift instead of snapping |
 | `KERB_H` | 3 u | Kerbs are low walls you bump off, not instant death. This makes the tutorial forgiving |
 
 Measured takeoff windows with keyboard-style input, at about 2.6° of travel per tick in a held drift:

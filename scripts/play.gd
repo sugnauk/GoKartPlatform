@@ -32,6 +32,18 @@ var shot_dir := ""
 var quit_after := false
 var frames_seen := 0
 
+# feel / retry loop
+var hitstop := 0
+var attempt_inputs: Array = []
+var attempts: Array = []          # input lists of this session's attempts (for the replay)
+var ghost: Sim                    # best clear, raced as a translucent kart
+var ghost_inputs: Array = []
+var ghost_tick := 0
+var replay: Array = []            # Sims replaying every attempt after a clear
+var replay_tick := 0
+var lbl_deaths: Label
+var assist := false
+
 func setup(m: Node, lv: Dictionary, i: int, eds) -> void:
 	main = m
 	level = lv
@@ -58,8 +70,13 @@ func _ready() -> void:
 	svp.add_child(view)
 	sim = Sim.new(level)
 	view.set_sim(sim)
+	view.preview_on = Options.preview_for(index, ed_state != null)
+	view.kart_body = Options.kart_color()
+	assist = Options.get_opt("assist")
 	_build_hud()
 	_load_script()
+	_load_ghost()
+	Music.play_theme(str(level.get("theme", "kart")))
 	Engine.physics_ticks_per_second = 120
 
 func _label(txt: String, size: int, pos: Vector2, color := Color.WHITE) -> Label:
@@ -85,6 +102,9 @@ func _build_hud() -> void:
 	lbl_prompt = _label("", 24, Vector2(0, 6), Color("#fff3c4"))
 	lbl_prompt.size = Vector2(1280, 40)
 	lbl_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_deaths = _label("", 18, Vector2(1000, 38), Color("#b6b3d6"))
+	lbl_deaths.size = Vector2(264, 24)
+	lbl_deaths.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var back := "Esc: editor" if ed_state != null else "Esc: menu"
 	lbl_hint = _label("R / (Y): retry    %s" % back, 16, Vector2(16, 692), Color("#9a98b5"))
 
@@ -108,6 +128,7 @@ func _gather() -> Dictionary:
 
 func _physics_process(_delta: float) -> void:
 	if results_shown:
+		_step_replay()
 		return
 	if Input.is_action_just_pressed("retry"):
 		_retry()
@@ -119,7 +140,20 @@ func _physics_process(_delta: float) -> void:
 		_ending_step()
 		sim.step({})
 		return
-	sim.step(_gather())
+	if hitstop > 0:
+		hitstop -= 1
+		return
+	var was_running := sim.state == Sim.RUNNING or sim.state == Sim.READY
+	var inp := _gather()
+	sim.step(inp)
+	if sim.started and was_running:
+		attempt_inputs.append(inp)
+	if ghost and sim.started:
+		if ghost_tick < ghost_inputs.size():
+			ghost.step(ghost_inputs[ghost_tick])
+		else:
+			ghost.step({})
+		ghost_tick += 1
 	_handle_events()
 	if (sim.state == Sim.CRASHED and sim.fail_time >= T.CRASH_DELAY) or (sim.state == Sim.FELL and sim.fail_time >= T.FALL_DELAY):
 		_retry()
@@ -132,6 +166,15 @@ func _physics_process(_delta: float) -> void:
 	_check_shots()
 
 func _retry() -> void:
+	if sim.started and not attempt_inputs.is_empty() and attempts.size() < 50:
+		attempts.append(attempt_inputs)
+	attempt_inputs = []
+	if ghost:
+		ghost.reset()
+		ghost_tick = 0
+	replay.clear()
+	view.ghosts = [ghost] if ghost else []
+	hitstop = 0
 	sim.reset()
 	view.particles.clear()
 	view.machine_state = 0.0
@@ -145,6 +188,7 @@ func _retry() -> void:
 
 func _leave() -> void:
 	Sfx.set_engine(false, 0, false)
+	Sfx.set_drift(false, 0.0)
 	if ed_state != null:
 		main.show_editor(ed_state)
 	elif index >= 0:
@@ -163,17 +207,40 @@ func _handle_events() -> void:
 				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 5, Color("#d9d4e8"), 40.0, 30.0)
 			"land":
 				Sfx.play("land")
-				view.burst(sim.pos, 0.0, 6, Color("#a7a3b8"), 50.0, 25.0)
+				view.squash = 0.14
+				if Options.get_opt("shake"):
+					view.shake = max(view.shake, 0.12)
+				view.burst(sim.pos, 0.0, 8, Color("#a7a3b8"), 55.0, 25.0)
+			"edge_land":
+				Sfx.play("land_edge")
+			"turbo":
+				Sfx.play("turbo")
+				view.burst(sim.pos - sim.forward() * 6.0, 2.0, 8, Color("#ffb020"), 60.0, 30.0)
+			"bump":
+				Sfx.play("bump")
+			"crumble_start":
+				Sfx.play("bump", 0.6)
+			"crumble":
+				Sfx.play("clank", 0.7)
+				view.burst(ev[1], -2.0, 12, Color("#5d5147"), 60.0, 20.0)
 			"cone":
-				Sfx.play("cone", randf_range(0.95, 1.08))
+				if Options.get_opt("hitstop"):
+					hitstop = 3
+				Sfx.play("cone", randf_range(0.92, 1.12))
 				_floater("+100", ev[1])
 				view.burst(ev[1], 4.0, 6, Color("#ff8a2a"), 50.0, 60.0)
 			"crash":
 				Sfx.play("crash")
 				view.flash = 1.0
+				_count_death()
+				if Options.get_opt("hitstop"):
+					hitstop = 6
+				if Options.get_opt("shake"):
+					view.shake = 0.5
 				view.burst(sim.pos, 3.0, 14, Color("#ffd166"), 90.0, 90.0)
 			"fall":
 				Sfx.play("fall")
+				_count_death()
 			"clear":
 				Sfx.play("clear")
 				view.burst(sim.pos, 2.0, 16, Color("#ffd166"), 80.0, 100.0)
@@ -198,6 +265,12 @@ func _process(delta: float) -> void:
 	elif sim.state == Sim.FELL:
 		prompt = "Whoops - no road there!"
 	lbl_prompt.text = prompt
+	var d: int = main.deaths.get(key, 0)
+	lbl_deaths.text = ("Deaths %d" % d) if d > 0 else ""
+	var slip := 0.0
+	if sim.drifting:
+		slip = clampf(absf(wrapf(sim.heading - sim.vel.angle(), -PI, PI)) / 0.8, 0.0, 1.0)
+	Sfx.set_drift(sim.drifting and sim.state == Sim.RUNNING and hitstop == 0, slip)
 	for f in floaters:
 		f[1] += delta
 		f[0].position.y -= 40.0 * delta
@@ -232,13 +305,25 @@ func _ending_step() -> void:
 		_show_results()
 
 # --- Results ----------------------------------------------------------------
+func _count_death() -> void:
+	main.deaths[key] = int(main.deaths.get(key, 0)) + 1
+
 func _show_results() -> void:
 	Sfx.set_engine(false, 0, false)
+	Sfx.set_drift(false, 0.0)
 	results_shown = true
 	var rec := {}
-	if ed_state == null:
+	var prev_best := Save.get_best(key)
+	if ed_state == null and not assist:
 		rec = Save.record_clear(key, sim.time, sim.score, sim.cones_hit, sim.cones_total())
+		if prev_best.is_empty() or sim.time < float(prev_best["time"]):
+			_save_ghost()
+		_check_all_cones()
 	var best := Save.get_best(key)
+	if attempt_inputs.size() > 0 and attempts.size() < 50:
+		attempts.append(attempt_inputs)
+	attempt_inputs = []
+	_start_replay()
 	results = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#1b1830ee")
@@ -246,8 +331,8 @@ func _show_results() -> void:
 	sb.set_border_width_all(3)
 	sb.set_content_margin_all(24)
 	results.add_theme_stylebox_override("panel", sb)
-	results.position = Vector2(400, 170)
-	results.custom_minimum_size = Vector2(480, 0)
+	results.position = Vector2(780, 90)
+	results.custom_minimum_size = Vector2(470, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	results.add_child(vb)
@@ -256,6 +341,16 @@ func _show_results() -> void:
 	_rl(vb, "Time   %s%s" % [_fmt(sim.time), "   NEW BEST!" if rec.get("new_time", false) and not rec.get("first", false) else ""], 26, Color.WHITE)
 	_rl(vb, "Points %d%s" % [sim.score, "   NEW BEST!" if rec.get("new_score", false) else ""], 26, Color.WHITE)
 	_rl(vb, "Cones  %d / %d" % [sim.cones_hit, sim.cones_total()], 26, Color("#ff9a3c"))
+	var medal := LevelIO.medal(level, sim.time)
+	if medal > 0:
+		_rl(vb, "%s MEDAL" % LevelIO.MEDALS[medal], 26, LevelIO.MEDAL_COLORS[medal])
+	var targets: Array = level.get("targets", [])
+	if targets.size() == 3:
+		_rl(vb, "Gold %s  Silver %s  Bronze %s" % [_fmt(targets[0]), _fmt(targets[1]), _fmt(targets[2])], 16, Color("#b6b3d6"))
+	var d: int = main.deaths.get(key, 0)
+	_rl(vb, "Deaths this visit: %d%s" % [d, "   (assist on: records not saved)" if assist else ""], 18, Color("#b6b3d6"))
+	if replay.size() > 1:
+		_rl(vb, "Replaying all %d attempts..." % replay.size(), 16, Color("#9fe0ff"))
 	if not best.is_empty():
 		_rl(vb, "Best time %s   Best points %d (%d/%d cones)" % [_fmt(best["time"]), best["score"], best["cones"], best["cones_total"]], 18, Color("#b6b3d6"))
 	var nxt := "Next stage" if index >= 0 and index < LevelIO.BUILTIN.size() - 1 else ("Back to editor" if ed_state != null else "Continue")
@@ -271,8 +366,72 @@ func _rl(vb: VBoxContainer, t: String, s: int, c: Color) -> void:
 	l.add_theme_color_override("font_color", c)
 	vb.add_child(l)
 
+# --- Ghosts and the every-attempt replay --------------------------------------
+func _ghost_path() -> String:
+	return "user://ghosts/%s.json" % key
+
+func _load_ghost() -> void:
+	view.ghosts = []
+	if ed_state != null or assist or not Options.get_opt("ghost") or main.args.has("replay"):
+		return
+	var f := FileAccess.open(_ghost_path(), FileAccess.READ)
+	if f == null:
+		return
+	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) != TYPE_DICTIONARY or not d.has("inputs"):
+		return
+	ghost_inputs = Solutions.expand(d["inputs"])
+	ghost = Sim.new(level)
+	view.ghosts = [ghost]
+
+func _save_ghost() -> void:
+	DirAccess.make_dir_recursive_absolute("user://ghosts")
+	var f := FileAccess.open(_ghost_path(), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"time": sim.time, "inputs": Bot.compress(attempt_inputs)}))
+
+func _check_all_cones() -> void:
+	for i in LevelIO.BUILTIN.size():
+		var lv := LevelIO.load_builtin(i)
+		var b := Save.get_best(LevelIO.key_for(lv))
+		if b.is_empty() or int(b["cones"]) < lv.get("cones", []).size():
+			return
+	if not Save.get_flag("all_cones", false):
+		Save.set_flag("all_cones", true)
+		_floater("ALL CONES! Bonus stage and kart colours unlocked", sim.pos)
+
+func _start_replay() -> void:
+	replay.clear()
+	if attempts.size() < 2:
+		view.ghosts = []
+		return
+	for a in attempts:
+		replay.append(Sim.new(level))
+	replay_tick = 0
+	view.ghosts = replay
+	view.ghost_alpha = 0.32
+
+func _step_replay() -> void:
+	if replay.is_empty():
+		return
+	var any := false
+	for k in replay.size():
+		var a: Array = attempts[k]
+		var r: Sim = replay[k]
+		if replay_tick < a.size():
+			r.step(a[replay_tick])
+			any = true
+		elif r.is_over():
+			r.step({})
+	replay_tick += 1
+	if not any and replay_tick > 60:
+		for r in replay:
+			r.reset()
+		replay_tick = 0
+
 func _close_results() -> void:
 	results_shown = false
+	view.ghost_alpha = 0.38
 	if results:
 		results.queue_free()
 		results = null

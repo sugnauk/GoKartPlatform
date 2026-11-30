@@ -8,7 +8,7 @@ const S := 1.25                      # world scale (pixels per plane unit)
 const KY := 0.8
 const KZ := 0.6
 const VIEW := Vector2(640, 360)
-const ROAD_THICK := 10.0
+const ROAD_THICK := 16.0
 const LIGHT := Vector2(-0.8, -0.6)   # light from top-left
 
 static func proj(p: Vector2, z := 0.0) -> Vector2:

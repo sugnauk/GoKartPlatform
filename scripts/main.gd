@@ -9,11 +9,13 @@ const Menus := preload("res://scripts/menus.gd")
 var current: Node
 var ui_theme := Theme.new()
 var args := {}
+var deaths := {}   # level key -> deaths this session
 
 func _init() -> void:
 	_setup_input()
 
 func _ready() -> void:
+	Options.apply_binds()
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -28,6 +30,8 @@ func _ready() -> void:
 		if args.has("edit"):
 			st = {"level": LevelIO.load_file(args["edit"])}
 		show_editor(st)
+	elif args.has("options"):
+		show_options()
 	elif args.has("select"):
 		show_select()
 	elif args.has("story"):
@@ -48,6 +52,9 @@ func show_title() -> void:
 
 func show_select() -> void:
 	_swap(Menus.stage_select(self))
+
+func show_options() -> void:
+	_swap(Menus.options(self))
 
 func show_custom() -> void:
 	_swap(Menus.custom_list(self))

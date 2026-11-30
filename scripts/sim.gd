@@ -10,7 +10,8 @@ enum { READY, RUNNING, CRASHED, FELL, CLEARED }
 var level: Dictionary
 var roads: Array = []      # {poly, box, style}
 var spikes: Array = []     # {poly, box, h, style, src}
-var sweepers: Array = []   # {pts, cum, total, speed, phase, loop, pos, dir}
+var sweepers: Array = []   # {type, pts, cum, total, speed, phase, loop, pos, dir} or arm {c, len, speed, phase, tip}
+var boosts: Array = []     # {poly, box}
 var cones: Array = []      # {home, pos, hit, z, vz, vel, spin}
 var finish_poly := PackedVector2Array()
 var finish_box := Rect2()
@@ -63,15 +64,25 @@ func _build() -> void:
 		var poly := Geom.shape_poly(p)
 		if Geom.signed_area(poly) < 0:
 			poly.reverse()
-		roads.append({"poly": poly, "box": Geom.aabb(poly), "style": str(p.get("style", "road")), "src": p})
+		roads.append({"poly": poly, "box": Geom.aabb(poly), "style": str(p.get("style", "road")), "src": p,
+			"crumble": float(p.get("crumble", 0.0)), "touch": -1.0, "gone": false})
 	spikes.clear()
 	for s in level.get("spikes", []):
 		var poly := Geom.shape_poly(s)
 		var style := str(s.get("style", "spikes"))
 		var h := float(s.get("h_z", T.KERB_H if style == "kerb" else T.SPIKE_H))
 		spikes.append({"poly": poly, "box": Geom.aabb(poly), "h": h, "style": style, "src": s})
+	boosts.clear()
+	for b in level.get("boosts", []):
+		var bp := Geom.shape_poly(b)
+		boosts.append({"poly": bp, "box": Geom.aabb(bp), "src": b})
 	sweepers.clear()
 	for sw in level.get("sweepers", []):
+		if str(sw.get("type", "path")) == "arm":
+			sweepers.append({"type": "arm", "c": Geom.v(sw), "len": float(sw.get("len", 40.0)),
+				"speed": deg_to_rad(float(sw.get("speed", 90.0))), "phase": float(sw.get("phase", 0.0)),
+				"pos": Geom.v(sw), "dir": Vector2.RIGHT, "tip": Geom.v(sw)})
+			continue
 		var pts := PackedVector2Array()
 		for q in sw["path"]:
 			pts.append(Vector2(float(q[0]), float(q[1])))
@@ -82,7 +93,7 @@ func _build() -> void:
 		for i in range(1, pts.size()):
 			cum.append(cum[i - 1] + pts[i].distance_to(pts[i - 1]))
 		var length: float = max(cum[cum.size() - 1], 0.001)
-		sweepers.append({"pts": pts, "cum": cum, "len": length, "total": length if loop else length * 2.0,
+		sweepers.append({"type": "path", "pts": pts, "cum": cum, "len": length, "total": length if loop else length * 2.0,
 			"speed": float(sw.get("speed", 60.0)), "phase": float(sw.get("phase", 0.0)), "loop": loop,
 			"pos": pts[0], "dir": Vector2.RIGHT})
 	finish_poly = Geom.shape_poly(level["finish"])
@@ -124,6 +135,9 @@ func reset() -> void:
 	events.clear()
 	skids.clear()
 	last_takeoff = {}
+	for rd in roads:
+		rd["touch"] = -1.0
+		rd["gone"] = false
 	cones.clear()
 	for q in level.get("cones", []):
 		var p := Vector2(float(q[0]), float(q[1]))
@@ -177,6 +191,7 @@ func step(inp: Dictionary) -> void:
 	clock += DT
 	turbo = max(0.0, turbo - DT)
 	_update_sweepers()
+	_update_crumble()
 	if airborne:
 		_air_step(steer, drift)
 	else:
@@ -320,6 +335,8 @@ func _land(drift: bool) -> void:
 		_fall()
 		return
 	events.append(["land", queued_dir])
+	if near_edge():
+		events.append(["edge_land", pos])
 	if (queued_dir != 0 and drift) or turbo_charged:
 		_start_turbo()
 	turbo_charged = false
@@ -327,6 +344,21 @@ func _land(drift: bool) -> void:
 		_start_drift(queued_dir)
 	queued_dir = 0
 	_check_finish()
+
+func _touch_ground() -> void:
+	for rd in roads:
+		if rd["crumble"] > 0.0 and rd["touch"] < 0.0 and Geom.point_hits(pos, rd["poly"], rd["box"], 0.0):
+			rd["touch"] = clock
+			events.append(["crumble_start", rd["box"].get_center()])
+	for b in boosts:
+		if turbo < T.TURBO_TIME * 0.5 and Geom.point_hits(pos, b["poly"], b["box"], 0.0):
+			_start_turbo()
+
+func _update_crumble() -> void:
+	for rd in roads:
+		if rd["crumble"] > 0.0 and rd["touch"] >= 0.0 and not rd["gone"] and clock - rd["touch"] >= rd["crumble"]:
+			rd["gone"] = true
+			events.append(["crumble", rd["box"].get_center()])
 
 func _start_turbo() -> void:
 	turbo = T.TURBO_TIME
@@ -353,27 +385,73 @@ func _move() -> void:
 					return
 			if _check_finish():
 				return
+			_touch_ground()
 
 # --- Checks ---------------------------------------------------------------
 func footprint() -> Array:
-	var f := forward() * T.KART_HALF_LEN
-	var r := forward().orthogonal() * T.KART_HALF_WID
-	return [pos + f + r, pos + f - r, pos - f - r, pos - f + r]
+	return footprint_at(pos, heading)
+
+func footprint_at(p: Vector2, h: float) -> Array:
+	var fw := Vector2.from_angle(h)
+	var f := fw * T.KART_HALF_LEN
+	var r := fw.orthogonal() * T.KART_HALF_WID
+	return [p + f + r, p + f - r, p - f - r, p - f + r]
 
 func on_road(pt: Vector2, tol: float) -> bool:
 	for rd in roads:
+		if rd["gone"]:
+			continue
 		if Geom.point_hits(pt, rd["poly"], rd["box"], tol):
 			return true
 	return false
 
 func _supported() -> bool:
-	if not on_road(pos, T.EDGE_TOLERANCE):
+	return supported_at(pos, heading)
+
+func supported_at(p0: Vector2, h: float) -> bool:
+	if not on_road(p0, T.EDGE_TOLERANCE):
 		return false
 	var c := 0
-	for p in footprint():
+	for p in footprint_at(p0, h):
 		if on_road(p, T.EDGE_TOLERANCE):
 			c += 1
 	return c >= 3
+
+## Landing within a few units of an edge (some footprint corner off the strict road).
+func near_edge() -> bool:
+	for p in footprint():
+		if not on_road(p, 0.0):
+			return true
+	return false
+
+## Where a hop taken now (or the current hop) will go: [Vector3(x, y, z)...], landing, ok.
+func predict_hop() -> Dictionary:
+	var n := int(round(T.HOP_TIME / DT))
+	var k := 0
+	var turn := 0.0
+	if airborne:
+		k = air_ticks
+		turn = air_turn
+	elif drifting:
+		turn = deg_to_rad(T.HOP_CURVE_DEG) * drift_dir
+	else:
+		return {}
+	var p := pos
+	var v := vel
+	var pts := []
+	while k < n:
+		k += 1
+		v = v.rotated(turn / n)
+		p += v * DT
+		var u := float(k) / n
+		pts.append(Vector3(p.x, p.y, 4.0 * T.HOP_HEIGHT * u * (1.0 - u)))
+	var ok := supported_at(p, v.angle())
+	if ok:
+		for sp in spikes:
+			if sp["style"] != "kerb" and Geom.point_hits(p, sp["poly"], sp["box"], T.KART_HIT_R):
+				ok = false
+				break
+	return {"pts": pts, "land": p, "ok": ok, "heading": v.angle()}
 
 func supported_now() -> bool:
 	return _supported()
@@ -391,6 +469,12 @@ func _hazard_hit() -> bool:
 				return true
 	if z < T.SWEEPER_H:
 		for sw in sweepers:
+			if sw["type"] == "arm":
+				for p in _hit_points():
+					var c := Geometry2D.get_closest_point_to_segment(p, sw["c"], sw["tip"])
+					if p.distance_to(c) < T.ARM_HALF_WID + T.KART_HIT_R:
+						return true
+				continue
 			for p in _hit_points():
 				if p.distance_to(sw["pos"]) < T.SWEEPER_R + T.KART_HIT_R:
 					return true
@@ -469,6 +553,12 @@ func _fall() -> void:
 # --- Hazards / visuals ---------------------------------------------------
 func _update_sweepers() -> void:
 	for sw in sweepers:
+		if sw["type"] == "arm":
+			var a: float = sw["phase"] * TAU + sw["speed"] * clock
+			sw["dir"] = Vector2.from_angle(a)
+			sw["tip"] = sw["c"] + sw["dir"] * sw["len"]
+			sw["pos"] = sw["c"]
+			continue
 		var d: float = fmod(sw["phase"] * sw["total"] + sw["speed"] * clock, sw["total"])
 		var back := false
 		if not sw["loop"] and d > sw["len"]:

@@ -15,13 +15,26 @@ const BUILTIN := [
 const PLANE_W := 496.0
 const PLANE_H := 328.0
 const MAX_ITEMS := 120
+const MEDALS := ["", "BRONZE", "SILVER", "GOLD"]
+const MEDAL_COLORS := [Color.WHITE, Color("#d08a4e"), Color("#cfd6e0"), Color("#ffd166")]
+const BONUS_STAGE := "res://levels/07_detour.json"
+
+## 3 gold, 2 silver, 1 bronze, 0 none (targets are [gold, silver, bronze] seconds).
+static func medal(level: Dictionary, time: float) -> int:
+	var t: Array = level.get("targets", [])
+	if t.size() != 3 or time == INF:
+		return 0
+	if time <= float(t[0]): return 3
+	if time <= float(t[1]): return 2
+	if time <= float(t[2]): return 1
+	return 0
 
 static func blank() -> Dictionary:
 	return {
 		"version": 1, "name": "New Level", "id": "",
 		"start": {"x": 80.0, "y": 300.0, "angle": 0.0},
 		"pieces": [{"type": "rect", "x": 150.0, "y": 300.0, "w": 200.0, "h": 40.0, "angle": 0.0}],
-		"spikes": [], "sweepers": [], "cones": [], "prompts": [],
+		"spikes": [], "sweepers": [], "cones": [], "prompts": [], "boosts": [],
 		"finish": {"x": 230.0, "y": 300.0, "w": 30.0, "h": 40.0, "angle": 0.0, "style": "flag"},
 	}
 
@@ -107,6 +120,8 @@ static func _shape(d: Dictionary) -> Dictionary:
 			out["points"] = pts.slice(0, 64)
 	if d.has("style"):
 		out["style"] = str(d["style"]).substr(0, 16)
+	if d.has("crumble") and float(d["crumble"]) > 0.0:
+		out["crumble"] = _num(d, "crumble", 0.05, 10.0, 0.5)
 	return out
 
 static func validate(src: Dictionary) -> Dictionary:
@@ -140,6 +155,10 @@ static func validate(src: Dictionary) -> Dictionary:
 	for d in src.get("sweepers", []):
 		if typeof(d) != TYPE_DICTIONARY or sws.size() >= 16:
 			continue
+		if str(d.get("type", "path")) == "arm":
+			sws.append({"type": "arm", "x": _num(d, "x", -100, 720, 100), "y": _num(d, "y", -100, 500, 100),
+				"len": _num(d, "len", 8, 200, 40), "speed": _num(d, "speed", -720, 720, 90), "phase": _num(d, "phase", 0, 1, 0)})
+			continue
 		var pts := []
 		for q in d.get("path", []):
 			if typeof(q) == TYPE_ARRAY and q.size() >= 2:
@@ -149,6 +168,13 @@ static func validate(src: Dictionary) -> Dictionary:
 		sws.append({"path": pts.slice(0, 16), "speed": _num(d, "speed", 5, 400, 60),
 			"phase": _num(d, "phase", 0, 1, 0), "loop": bool(d.get("loop", false))})
 	lv["sweepers"] = sws
+	var boosts := []
+	for d in src.get("boosts", []):
+		if typeof(d) == TYPE_DICTIONARY and boosts.size() < 24:
+			var b := _shape(d)
+			if not b.is_empty():
+				boosts.append(b)
+	lv["boosts"] = boosts
 	var cones := []
 	for q in src.get("cones", []):
 		if typeof(q) == TYPE_ARRAY and q.size() >= 2 and cones.size() < 60:

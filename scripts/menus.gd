@@ -85,10 +85,12 @@ static func title(main: Node) -> Control:
 	_button(vb, "Stage select", func(): main.show_select())
 	_button(vb, "Custom levels", func(): main.show_custom())
 	_button(vb, "Level editor", func(): main.show_editor({}))
+	_button(vb, "Options", func(): main.show_options())
 	if not OS.has_feature("web"):
 		_button(vb, "Quit", func(): main.get_tree().quit())
 	_label(root, "Steer A/D   Accelerate W   Brake S   Drift Shift   Jump Space   Retry R\nPad: stick, RT, LT, RB, (A), (Y)", 18, Color("#9a98b5"), Vector2(80, 620))
 	first.call_deferred("grab_focus")
+	Music.play_theme("title")
 	return root
 
 static func _fmt(t: float) -> String:
@@ -114,15 +116,141 @@ static func stage_select(main: Node) -> Control:
 			txt += "   (locked)"
 		elif not best.is_empty():
 			txt += "    best %s   %d pts (%d/%d)" % [_fmt(best["time"]), best["score"], best["cones"], best["cones_total"]]
+			var m := LevelIO.medal(lv, float(best["time"]))
+			if m > 0:
+				txt += "   " + LevelIO.MEDALS[m]
 		var idx := i
 		var b := _button(vb, txt, func(): main.play_builtin(idx), ok)
-		b.custom_minimum_size = Vector2(760, 44)
+		b.custom_minimum_size = Vector2(900, 44)
 		if first == null and ok:
 			first = b
+	var bonus_ok: bool = Save.get_flag("all_cones", false)
+	var bonus := LevelIO.load_file(LevelIO.BONUS_STAGE)
+	if not bonus.is_empty():
+		var bt := "★  Bonus: %s" % bonus.get("name", "?")
+		var bb := Save.get_best(LevelIO.key_for(bonus))
+		if not bonus_ok:
+			bt += "   (collect every cone in stages 1-6)"
+		elif not bb.is_empty():
+			bt += "    best %s   %d pts" % [_fmt(bb["time"]), bb["score"]]
+		var b2 := _button(vb, bt, func(): main.play_custom(bonus), bonus_ok)
+		b2.custom_minimum_size = Vector2(900, 44)
 	_button(vb, "Back", func(): main.show_title())
 	_on_back(root, func(): main.show_title())
 	if first:
 		first.call_deferred("grab_focus")
+	return root
+
+# --- Options --------------------------------------------------------------
+static func _cycle(parent: Node, label: String, key: String, values: Array, names: Array) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(620, 40)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var refresh := func():
+		var v = Options.get_opt(key)
+		var i := values.find(v)
+		b.text = "%s:  %s" % [label, names[max(0, i)]]
+	refresh.call()
+	b.pressed.connect(func():
+		var i := values.find(Options.get_opt(key))
+		Options.set_opt(key, values[(i + 1) % values.size()])
+		Sfx.play("ui")
+		refresh.call())
+	parent.add_child(b)
+	return b
+
+static func _slider(parent: Node, label: String, key: String) -> void:
+	var hb := HBoxContainer.new()
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size = Vector2(200, 0)
+	hb.add_child(l)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = float(Options.get_opt(key))
+	s.custom_minimum_size = Vector2(400, 30)
+	s.value_changed.connect(func(v): Options.set_opt(key, v))
+	hb.add_child(s)
+	parent.add_child(hb)
+
+class Rebinder extends Node:
+	var action := ""
+	var kind := ""
+	var done: Callable
+	func _input(e: InputEvent) -> void:
+		if action == "":
+			return
+		var ok: bool = (kind == "key" and e is InputEventKey and e.pressed) or (kind == "pad" and e is InputEventJoypadButton and e.pressed)
+		if ok:
+			get_viewport().set_input_as_handled()
+			if not (e is InputEventKey and e.keycode == KEY_ESCAPE):
+				Options.set_bind(action, e)
+			action = ""
+			done.call()
+
+static func options(main: Node) -> Control:
+	var root := _root()
+	var bg := ColorRect.new()
+	bg.color = Color("#17142a")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	_label(root, "OPTIONS", 44, Color("#ffd166"), Vector2(80, 30))
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(80, 100)
+	scroll.size = Vector2(1140, 560)
+	root.add_child(scroll)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	scroll.add_child(vb)
+	var first := _cycle(vb, "Takeoff preview", "preview", ["early", "on", "off"], ["Stages 1-2 and editor", "Always", "Off"])
+	_cycle(vb, "Assist (wider timing, 85% speed, no records)", "assist", [false, true], ["Off", "On"])
+	_cycle(vb, "Screen shake", "shake", [true, false], ["On", "Off"])
+	_cycle(vb, "Hit-stop on cones and crashes", "hitstop", [true, false], ["On", "Off"])
+	_cycle(vb, "Best-time ghost", "ghost", [true, false], ["On", "Off"])
+	_cycle(vb, "Colour-blind hazard outlines", "colorblind", [false, true], ["Off", "On"])
+	var colours := []
+	var cnames := []
+	for i in Options.KART_COLORS.size():
+		if i < Options.FREE_COLORS or Save.get_flag("all_cones", false):
+			colours.append(i)
+			cnames.append(Options.KART_COLORS[i][0])
+	if colours.size() < Options.KART_COLORS.size():
+		cnames[cnames.size() - 1] += "   (more colours: collect every cone)"
+	_cycle(vb, "Kart colour", "kart_color", colours, cnames)
+	_slider(vb, "Music volume", "music")
+	_slider(vb, "Effects volume", "sfx")
+	var hdr := Label.new()
+	hdr.text = "Controls (press a button, then the new key or pad button; Esc cancels)"
+	hdr.add_theme_color_override("font_color", Color("#ffd166"))
+	vb.add_child(hdr)
+	var rb := Rebinder.new()
+	root.add_child(rb)
+	for action in Options.REBINDABLE:
+		var hb := HBoxContainer.new()
+		var l := Label.new()
+		l.custom_minimum_size = Vector2(520, 0)
+		l.add_theme_font_size_override("font_size", 18)
+		var refresh := func(): l.text = "%s:  %s" % [action.capitalize(), Options.bind_label(action)]
+		refresh.call()
+		hb.add_child(l)
+		for kind in ["key", "pad"]:
+			var b := Button.new()
+			b.text = "Set key" if kind == "key" else "Set pad"
+			b.pressed.connect(func():
+				b.text = "Press..."
+				rb.action = action
+				rb.kind = kind
+				rb.done = func():
+					b.text = "Set key" if kind == "key" else "Set pad"
+					refresh.call())
+			hb.add_child(b)
+		vb.add_child(hb)
+	_button(vb, "Reset controls to defaults", func(): Options.reset_binds(); main.show_options())
+	_button(vb, "Back", func(): main.show_title())
+	_on_back(root, func(): main.show_title())
+	first.call_deferred("grab_focus")
 	return root
 
 static func custom_list(main: Node) -> Control:

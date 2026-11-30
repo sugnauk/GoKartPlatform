@@ -12,6 +12,8 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 Save="*res://scripts/save.gd"
 Sfx="*res://scripts/sfx.gd"
+Options="*res://scripts/options.gd"
+Music="*res://scripts/music.gd"
 
 [display]
 

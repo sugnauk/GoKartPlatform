@@ -154,6 +154,56 @@ func _init() -> void:
 	for i in 200: idle.step({})
 	check(idle.time == 0.0 and idle.sweepers[0]["pos"] == p_sw, "Timer and sweepers wait for the first driving input")
 
+	print("Feel extras and new hazards")
+	var tq := Sim.new(flat())
+	var turbo_seen := false
+	for inp in Solutions.expand([[60, "W"], [10, "WRD"], [1, "WRDJ"], [20, "WRDL"], [20, "WLD"]]):
+		tq.step(inp)
+		for e in tq.events:
+			if e[0] == "turbo": turbo_seen = true
+	check(turbo_seen and tq.speed() > T.MAX_SPEED, "Landing into a queued drift fires a mini-turbo (speed %.0f)" % tq.speed())
+	var nl := Sim.new(flat())
+	run(nl, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [39, "WR"]])
+	var nn := Sim.new(flat())
+	run(nn, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [39, "W"]])
+	var nudge := rad_to_deg(nn.vel.angle_to(nl.vel))
+	check(absf(nudge - T.AIR_NUDGE_DEG) < 0.2, "Steering in the air (without Drift) nudges the hop by at most %.1f deg (got %.2f)" % [T.AIR_NUDGE_DEG, nudge])
+	var cr := flat()
+	cr["pieces"] = [{"type": "rect", "x": 0, "y": 0, "w": 40, "h": 40, "crumble": 0.3}, {"type": "rect", "x": -1200, "y": 0, "w": 10, "h": 10}]
+	var cs := Sim.new(cr)
+	run(cs, [[1, "S"], [80, ""]])
+	check(cs.state == Sim.FELL, "Crumbling road drops a kart that waits on it")
+	cs.reset()
+	check(not cs.roads[0]["gone"] and cs.roads[0]["touch"] < 0.0, "Retry restores crumbled road")
+	var am := flat({"sweepers": [{"type": "arm", "x": 60, "y": 0, "len": 40, "speed": 0, "phase": 0.25}]})
+	var ar := Sim.new(am)
+	run(ar, [[200, "W"]])
+	check(ar.state == Sim.CRASHED, "A sweeper arm across the road crashes a grounded kart")
+	var bo := flat({"boosts": [{"type": "rect", "x": 60, "y": 0, "w": 30, "h": 30}]})
+	var bs := Sim.new(bo)
+	run(bs, [[50, "W"]])
+	check(bs.turbo > 0.0 or bs.speed() > T.MAX_SPEED, "Boost strips trigger the mini-turbo")
+	var pd := Sim.new(flat())
+	run(pd, [[60, "W"], [12, "WRD"]])
+	var pr := pd.predict_hop()
+	run(pd, [[1, "WRDJ"]])
+	while pd.airborne:
+		pd.step({"throttle": 1.0})
+	check(pr.size() > 0 and pd.pos.distance_to(pr["land"]) < 0.5, "Takeoff preview predicts the landing point (off by %.2f u)" % pd.pos.distance_to(pr["land"]))
+	var lv3 := LevelIO.load_builtin(2)
+	var rec_in := Solutions.expand(sols["03_switchback"]["main"])
+	var live := Sim.new(lv3)
+	var recorded := []
+	for inp in rec_in:
+		live.step(inp)
+		if live.started: recorded.append(inp)
+		if live.is_over(): break
+	var gh := Sim.new(lv3)
+	for inp in recorded:
+		gh.step(inp)
+		if gh.is_over(): break
+	check(gh.state == live.state and gh.pos == live.pos and gh.time == live.time, "A recorded attempt replays exactly as a ghost")
+
 	print("Level codes")
 	for i in LevelIO.BUILTIN.size():
 		var lv := LevelIO.load_builtin(i)
@@ -180,9 +230,10 @@ func _init() -> void:
 	sv2.free()
 
 	print("Stage solutions (recorded keyboard-style inputs, replayed open-loop)")
-	for i in LevelIO.BUILTIN.size():
-		var name: String = LevelIO.BUILTIN[i].get_file().get_basename()
-		var lv := LevelIO.load_builtin(i)
+	var all_paths: Array = LevelIO.BUILTIN + [LevelIO.BONUS_STAGE]
+	for i in all_paths.size():
+		var name: String = all_paths[i].get_file().get_basename()
+		var lv := LevelIO.load_file(all_paths[i])
 		for line in sols.get(name, {}):
 			var st := Sim.new(lv)
 			for inp in Solutions.expand(sols[name][line]):

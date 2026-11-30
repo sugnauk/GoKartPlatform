@@ -18,6 +18,7 @@ func setup(story_id: String, done: Callable) -> void:
 	then = done
 
 func _ready() -> void:
+	Music.play_theme("title")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holder = Control.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -47,7 +48,7 @@ func _ready() -> void:
 		"ending":
 			beats = [
 				[0.0, "CLUNK.  The Grand Straightener lets out a long, sad beep and powers down.", 5, "stop"],
-				[3.0, "The sweepers park themselves neatly. Bends are back, and so is the weekend.", 3, ""],
+				[3.0, "The broken roads bend themselves back together. The sweepers park neatly.", 3, "assemble"],
 				[6.0, "THE ROADS ARE SAFE... ISH.  Thanks for playing DRIFT HOP!", 0, ""],
 			]
 
@@ -78,6 +79,9 @@ func _show(i: int) -> void:
 			view.force_machine = true
 			view.machine_state = 0.0
 			Sfx.play("powerdown")
+		"assemble":
+			view.assemble = 0.0
+			Sfx.play("rumble")
 
 func _process(delta: float) -> void:
 	t += delta
@@ -94,6 +98,8 @@ func _process(delta: float) -> void:
 				view.shake = 0.4
 			"stop":
 				view.machine_state = clampf((t - beats[beat][0]) / 1.6, 0, 1)
+			"assemble":
+				view.assemble = clampf((t - beats[beat][0]) / 1.8, 0, 1)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("menu_ok") or e.is_action_pressed("jump"):

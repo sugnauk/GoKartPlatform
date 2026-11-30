@@ -11,6 +11,10 @@ func _init():
 	var post := float(a[4]) if a.size() > 4 else 10.0
 	var lv := {"start":{"x":float(st[0]),"y":float(st[1]),"angle":float(st[2])},"pieces":[{"type":"rect","x":0,"y":0,"w":8000,"h":8000}],
 		"finish":{"type":"rect","x":-3900,"y":-3900,"w":5,"h":5},"spikes":[],"sweepers":[],"cones":[]}
+	if a.size() > 5:
+		var extra = JSON.parse_string(a[5])
+		for k in extra:
+			lv[k] = extra[k]
 	var s := Sim.new(lv)
 	var b := Bot.new(plan)
 	var runs := [[]]          # grounded polylines

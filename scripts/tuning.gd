@@ -55,6 +55,7 @@ static var SPIKE_H := 6.0
 static var KERB_H := 3.0
 static var SWEEPER_R := 7.0
 static var SWEEPER_H := 9.0
+static var ARM_HALF_WID := 2.5         # rotating sweeper arm half thickness
 
 # --- Fail / retry ----------------------------------------------------------
 static var CRASH_DELAY := 0.28
