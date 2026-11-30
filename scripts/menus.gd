@@ -204,7 +204,7 @@ static func options(main: Node) -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	scroll.add_child(vb)
-	var first := _cycle(vb, "Camera", "camera", ["chase", "fixed"], ["Chase (turns with the kart)", "Fixed (whole route)"])
+	var first := _cycle(vb, "Camera", "camera", ["climb", "chase", "fixed"], ["Climb (upright, scrolls with you)", "Chase (turns with the kart)", "Fixed (no scrolling)"])
 	_cycle(vb, "Takeoff preview", "preview", ["early", "on", "off"], ["Stages 1-2 and editor", "Always", "Off"])
 	_cycle(vb, "Assist (wider timing, 85% speed, no records)", "assist", [false, true], ["Off", "On"])
 	_cycle(vb, "Screen shake", "shake", [true, false], ["On", "Off"])

@@ -33,6 +33,15 @@ static func unproj(s: Vector2) -> Vector2:
 	var v := (s - anchor) / S
 	return Vector2(v.x, v.y / KY).rotated(cam_rot) + cam_pos
 
+## Climb camera: the camera's top edge (plane y) for a kart at kart_y, clamped to the level.
+const CLIMB_KART_Y := 205.0         # plane units between the top of the view and the kart
+const CLIMB_VIEW_H := 338.0         # plane units visible vertically
+
+static func climb_target(box: Rect2, kart_y: float) -> float:
+	var lo := box.position.y - 12.0
+	var hi: float = max(lo, box.end.y + 18.0 - CLIMB_VIEW_H)
+	return clampf(kart_y - CLIMB_KART_Y, lo, hi)
+
 ## A plane direction as seen by the camera (+y = towards the viewer).
 static func view_normal(n: Vector2) -> Vector2:
 	return n.rotated(-cam_rot) if cam_rot != 0.0 else n

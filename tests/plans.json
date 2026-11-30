@@ -3,26 +3,33 @@
   "main": [
    {
     "go": [
-     296,
-     450
-    ],
-    "r": 14
-   },
-   {
-    "go": [
-     236,
-     476
+     70,
+     300
     ],
     "r": 12
    },
    {
-    "drift": 1,
-    "to": -110
+    "go": [
+     150,
+     240
+    ],
+    "r": 12
    },
    {
     "go": [
-     196,
-     340
+     185,
+     245
+    ],
+    "r": 10
+   },
+   {
+    "drift": -1,
+    "to": -70
+   },
+   {
+    "go": [
+     300,
+     90
     ]
    }
   ]
@@ -30,7 +37,7 @@
  "02_broken_bend": {
   "main": [
    {
-    "hold": 60,
+    "hold": 55,
     "keys": "W"
    },
    {
@@ -38,7 +45,7 @@
     "to": -84
    },
    {
-    "hold": 45,
+    "hold": 35,
     "keys": "W"
    },
    {
@@ -47,41 +54,7 @@
     "hop": false
    },
    {
-    "hold": 50,
-    "keys": "W"
-   },
-   {
-    "drift": 1,
-    "to": 8
-   },
-   {
-    "hold": 45,
-    "keys": "W"
-   },
-   {
-    "drift": 1,
-    "to": 65,
-    "hop": false
-   },
-   {
-    "hold": 50,
-    "keys": "W"
-   },
-   {
-    "drift": -1,
-    "to": 82
-   },
-   {
-    "hold": 45,
-    "keys": "W"
-   },
-   {
-    "drift": -1,
-    "to": 25,
-    "hop": false
-   },
-   {
-    "hold": 50,
+    "hold": 30,
     "keys": "W"
    },
    {
@@ -89,7 +62,7 @@
     "to": -8
    },
    {
-    "hold": 45,
+    "hold": 25,
     "keys": "W"
    },
    {
@@ -98,7 +71,75 @@
     "hop": false
    },
    {
-    "hold": 60,
+    "hold": 40,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -84
+   },
+   {
+    "hold": 30,
+    "keys": "W"
+   },
+   {
+    "drift": -1,
+    "to": -155,
+    "hop": false
+   },
+   {
+    "hold": 30,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -172
+   },
+   {
+    "hold": 25,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -115,
+    "hop": false
+   },
+   {
+    "hold": 40,
+    "keys": "W"
+   },
+   {
+    "drift": -1,
+    "to": -96
+   },
+   {
+    "hold": 30,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -25,
+    "hop": false
+   },
+   {
+    "hold": 30,
+    "keys": "W"
+   },
+   {
+    "drift": -1,
+    "to": -8
+   },
+   {
+    "hold": 25,
+    "keys": "W"
+   },
+   {
+    "drift": -1,
+    "to": -65,
+    "hop": false
+   },
+   {
+    "hold": 45,
     "keys": "W"
    }
   ]
@@ -106,92 +147,73 @@
  "03_switchback": {
   "main": [
    {
-    "hold": 50,
+    "hold": 55,
     "keys": "W"
    },
    {
     "drift": 1,
-    "to": -78,
+    "to": -76,
     "queue": -1
    },
    {
     "drift": -1,
-    "to": -102,
+    "to": -104,
     "queue": 1
    },
    {
     "drift": 1,
-    "to": -78,
-    "queue": 1
-   },
-   {
-    "drift": 1,
-    "to": 40,
-    "hop": false
-   },
-   {
-    "hold": 24,
-    "keys": "W"
-   },
-   {
-    "drift": -1,
-    "to": 76,
-    "queue": 1
-   },
-   {
-    "drift": 1,
-    "to": 104,
+    "to": -76,
     "queue": -1
    },
    {
     "drift": -1,
-    "to": 76,
-    "queue": -1
+    "to": -104,
+    "queue": 0
    },
    {
-    "drift": -1,
-    "to": -40,
-    "hop": false
-   },
-   {
-    "hold": 24,
+    "hold": 35,
     "keys": "W"
    },
    {
     "drift": 1,
-    "to": -78,
+    "to": -76,
     "queue": -1
    },
    {
     "drift": -1,
-    "to": -102,
+    "to": -104,
     "queue": 1
    },
    {
     "drift": 1,
-    "to": -78,
-    "queue": 1
-   },
-   {
-    "drift": 1,
-    "to": 40,
-    "hop": false
-   },
-   {
-    "hold": 24,
-    "keys": "W"
+    "to": -76,
+    "queue": -1
    },
    {
     "drift": -1,
-    "to": 76,
+    "to": -104,
+    "queue": 0
+   },
+   {
+    "hold": 30,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -76,
+    "queue": -1
+   },
+   {
+    "drift": -1,
+    "to": -104,
     "queue": 1
    },
    {
     "drift": 1,
-    "to": 104
+    "to": -76
    },
    {
-    "hold": 34,
+    "hold": 35,
     "keys": "W"
    }
   ]
@@ -199,7 +221,7 @@
  "04_half_donut": {
   "main": [
    {
-    "hold": 70,
+    "hold": 60,
     "keys": "W"
    },
    {
@@ -207,7 +229,7 @@
     "to": -282
    },
    {
-    "hold": 60,
+    "hold": 38,
     "keys": "W"
    },
    {
@@ -215,23 +237,27 @@
     "to": 257
    },
    {
-    "hold": 60,
+    "keep": -90,
+    "ticks": 270
+   },
+   {
+    "drift": 1,
+    "to": 102
+   },
+   {
+    "hold": 38,
     "keys": "W"
    },
    {
     "drift": -1,
-    "to": -281
+    "to": -77
    },
    {
-    "hold": 60,
-    "keys": "W"
+    "keep": -90,
+    "ticks": 270
    },
    {
-    "drift": 1,
-    "to": 257
-   },
-   {
-    "hold": 50,
+    "hold": 10,
     "keys": "W"
    }
   ]
@@ -248,8 +274,8 @@
    },
    {
     "go": [
-     398.6,
-     265.4
+     279.0,
+     850.4
     ],
     "r": 4
    },
@@ -258,41 +284,40 @@
     "to": -87
    },
    {
-    "hold": 40,
+    "hold": 80,
     "keys": "W"
    },
    {
     "drift": -1,
-    "to": -215,
-    "hop": false
+    "to": -96
    },
    {
-    "hold": 40,
+    "hold": 80,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -80
+   },
+   {
+    "hold": 60,
     "keys": "W"
    },
    {
     "drift": -1,
-    "to": -268
-   },
-   {
-    "hold": 30,
-    "keys": "W"
-   },
-   {
-    "drift": 1,
-    "to": -180,
+    "to": -100,
     "hop": false
    },
    {
-    "hold": 30,
+    "hold": 50,
     "keys": "W"
    },
    {
-    "drift": 1,
-    "to": -176
+    "drift": -1,
+    "to": -96
    },
    {
-    "hold": 70,
+    "hold": 60,
     "keys": "W"
    }
   ],
@@ -306,41 +331,40 @@
     "to": -87
    },
    {
-    "hold": 40,
+    "hold": 80,
     "keys": "W"
    },
    {
     "drift": -1,
-    "to": -215,
-    "hop": false
+    "to": -96
    },
    {
-    "hold": 40,
+    "hold": 80,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": -80
+   },
+   {
+    "hold": 60,
     "keys": "W"
    },
    {
     "drift": -1,
-    "to": -268
-   },
-   {
-    "hold": 30,
-    "keys": "W"
-   },
-   {
-    "drift": 1,
-    "to": -180,
+    "to": -100,
     "hop": false
    },
    {
-    "hold": 30,
+    "hold": 50,
     "keys": "W"
    },
    {
-    "drift": 1,
-    "to": -176
+    "drift": -1,
+    "to": -96
    },
    {
-    "hold": 70,
+    "hold": 60,
     "keys": "W"
    }
   ]
@@ -368,30 +392,36 @@
    },
    {
     "drift": -1,
-    "to": -252
+    "to": -282
    },
    {
-    "hold": 55,
+    "hold": 38,
     "keys": "W"
    },
    {
     "drift": 1,
-    "to": 122,
-    "queue": -1
+    "to": 257
    },
    {
-    "drift": -1,
-    "to": 106,
-    "queue": 1
+    "keep": -90,
+    "ticks": 175
    },
    {
     "drift": 1,
-    "to": 282
+    "to": -84
+   },
+   {
+    "hold": 40,
+    "keys": "W"
+   },
+   {
+    "drift": -1,
+    "to": -96
    },
    {
     "go": [
-     94.0,
-     380.2
+     190.8,
+     85.2
     ],
     "r": 3
    }
@@ -420,7 +450,15 @@
    },
    {
     "drift": -1,
-    "to": -262
+    "to": -282
+   },
+   {
+    "hold": 20,
+    "keys": "W"
+   },
+   {
+    "drift": 1,
+    "to": 257
    },
    {
     "hold": 40,
@@ -428,12 +466,17 @@
    },
    {
     "drift": 1,
-    "to": 112,
+    "to": -78,
     "queue": -1
    },
    {
     "drift": -1,
-    "to": 96
+    "to": -102,
+    "queue": 1
+   },
+   {
+    "drift": 1,
+    "to": -84
    },
    {
     "hold": 45,

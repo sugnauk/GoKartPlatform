@@ -71,7 +71,9 @@ func _ready() -> void:
 	sim = Sim.new(level)
 	view.set_sim(sim)
 	view.preview_on = Options.preview_for(index, ed_state != null)
-	view.chase = str(Options.get_opt("camera")) == "chase"
+	var cam := str(Options.get_opt("camera"))
+	view.chase = cam == "chase"
+	view.climb = cam == "climb"
 	view.snap_camera()
 	view.kart_body = Options.kart_color()
 	assist = Options.get_opt("assist")

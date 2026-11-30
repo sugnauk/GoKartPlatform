@@ -218,6 +218,11 @@ func _init() -> void:
 				ok_cam = false
 	Gfx.cam_pos = saved[0]; Gfx.cam_rot = saved[1]; Gfx.anchor = saved[2]
 	check(ok_cam, "Chase-camera projection round-trips at any angle")
+	var box := Rect2(Vector2(50, 40), Vector2(300, 900))
+	var low := Gfx.climb_target(box, 900.0)
+	var high := Gfx.climb_target(box, 60.0)
+	var mid := Gfx.climb_target(box, 500.0)
+	check(is_equal_approx(high, 28.0) and is_equal_approx(low, 940.0 + 18.0 - Gfx.CLIMB_VIEW_H) and is_equal_approx(mid, 500.0 - Gfx.CLIMB_KART_Y), "Climb camera follows the kart and clamps to the level's top and bottom")
 	var sr1 := Sim.new(flat())
 	var sr2 := Sim.new(flat())
 	run(sr1, [[40, "W"], [6, "WR"], [10, "W"], [12, "WL"]])

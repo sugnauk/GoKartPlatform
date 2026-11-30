@@ -9,6 +9,7 @@ extends RefCounted
 ##       drift until travel direction reaches `to` (absolute degrees), then
 ##       optionally hop; while airborne optionally queue the next drift.
 ##   {"hold": ticks, "keys": "W"}       raw keys for a number of ticks
+##   {"keep": deg, "ticks": n}          throttle on, steering to hold a travel direction
 ##   {"wait_clock": t}                  idle (no input) until hazard clock >= t (sim must be started)
 ##   {"land": true}                     keep inputs neutral-throttle until grounded
 
@@ -97,6 +98,17 @@ func next_input(s: Sim) -> Dictionary:
 				trav_u -= 360.0 * dir
 			inp["drift"] = true
 			inp["steer"] = float(dir)
+			return inp
+		elif st.has("keep"):
+			# drive straight along a travel direction (degrees), steering like a player would
+			if sub >= int(st.get("ticks", 30)):
+				i += 1
+				sub = 0
+				continue
+			sub += 1
+			var err := _ang(float(st["keep"]), rad_to_deg(s.vel.angle() if s.speed() > 20.0 else s.heading))
+			if absf(err) > 1.5:
+				inp["steer"] = signf(err)
 			return inp
 		elif st.has("hold"):
 			if sub >= int(st["hold"]):

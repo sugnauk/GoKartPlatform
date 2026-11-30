@@ -794,7 +794,7 @@ func _problems() -> Array:
 	for p in level["pieces"]:
 		var b := Geom.aabb(Geom.shape_poly(p))
 		if b.position.x < -2 or b.position.y < -2 or b.end.x > LevelIO.PLANE_W + 2 or b.end.y > LevelIO.PLANE_H + 2:
-			out.append("Some road is outside the world bounds (0-1200).")
+			out.append("Some road is outside the world bounds (0-1200 wide, 0-2000 tall).")
 			break
 	return out
 

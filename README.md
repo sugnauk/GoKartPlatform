@@ -45,18 +45,21 @@ queue the next drift, which starts the moment you touch down.
 
 | # | Stage | What it teaches | Scripted clean run | Gold |
 |---|-------|-----------------|------------------|------|
-| 1 | Last Lap | Take a forgiving corner, then drift and hop the inside kerb onto the finish apron (tutorial prompts) | 3.7 s | 3.7 s |
-| 2 | Broken Bend | Four big spiked corners: drift round them, with drift-hops onto offset landings in between | 6.5 s | 6.4 s |
-| 3 | Switchback | Four columns of right-left-right hop chains linked by drift U-turns | 8.6 s | 8.6 s |
-| 4 | Half Donut | Four alternating half-donuts round spiked pads, each ending in a hop | 7.5 s | 7.5 s |
-| 5 | Road Crew | A sweeper on the first takeoff (hop it and the gap, or time it from the wide runway), then two crossing sweepers | 4.8 s | 4.8 s |
-| 6 | Emergency Stop | Chain onto a spiked traffic island, half-donut, past a sweeper, a second island, then land on the big red button | 5.8 s | 5.8 s |
-| ★ | Detour (bonus) | Boost strip, crumbling landings and a swinging sweeper arm. Unlocks when you collect every cone in stages 1–6 | 4.7 s | 4.7 s |
+| 1 | Last Lap | Up a straight, a forgiving corner, then drift and hop the kerb onto the finish apron above (tutorial prompts) | 3.6 s | 3.6 s |
+| 2 | Broken Bend | A zigzag climb: big spiked corners left and right, with drift-hops onto offset landings in between | 7.9 s | 7.9 s |
+| 3 | Switchback | Right-left-right hop chains straight up the screen | 7.6 s | 7.6 s |
+| 4 | Half Donut | Pairs of half-donuts: swing round a spiked pad, hop across, and the next pad swings you back up | 10.7 s | 10.7 s |
+| 5 | Road Crew | A sweeper on the first takeoff (hop it and the gap, or time it from the wide runway), then two sweeper crossings higher up | 5.3 s | 5.3 s |
+| 6 | Emergency Stop | Hop chain, a traffic-island half-donut pair, past a sweeper, then up onto the big red button under the machine | 7.4 s | 7.4 s |
+| ★ | Detour (bonus) | Boost strip, crumbling landings and a swinging sweeper arm as a climb. Unlocks when you collect every cone in stages 1–6 | 6.7 s | 6.7 s |
 | ★ | Loop the Block (community) | A player-made loop with a spike-split top section and a spinning arm. In Custom levels | 4.7 s | — |
 
-The **chase camera** turns with the kart so its direction of travel always points up the screen, and
-left and right always mean screen left and right. A minimap in the corner shows the whole route. Options can
-switch back to the old **fixed** whole-route camera.
+Every stage is a **vertical climb**: you start at the bottom and finish at the top. The screen never rotates.
+The camera scrolls upward with the kart and keeps it low on the screen, so you can see the climb ahead, and a
+thin minimap on the right shows the whole stage. Because the kart mostly faces up the screen, left and right
+steering always match the screen.
+
+Options → Camera also offers **Chase** (the view turns with the kart) and **Fixed** (no scrolling).
 
 ### Feel and features
 - **Mini-turbo:** landing straight into a queued drift, a drift held for 0.45 s or more before the hop, or a boost
@@ -123,7 +126,7 @@ it needs no special server headers. `docs/.gdignore` stops Godot importing the b
 godot --headless --path . -s tests/sim_tests.gd
 ```
 
-This runs 53 checks against the real simulation:
+This runs 54 checks against the real simulation:
 - jump rules (fresh press, drift-before-jump on the same tick)
 - mirrored ±12° hops, and different takeoff directions at different points in a drift
 - the queued drift starting on the touchdown tick without changing the current hop's curve
@@ -149,7 +152,7 @@ takeoff window, allowing the player to correct on the following hops.
 
 ## Handling values (all in `scripts/tuning.gd`)
 
-All values are in plane units (u), where levels can be up to 1200 × 1200 u and the kart is 12 × 8 u, and seconds.
+All values are in plane units (u), where levels can be up to 1200 u wide and 2000 u tall (climbs fit the 496 u screen width) and the kart is 12 × 8 u, and seconds.
 Simulation runs at a fixed 120 Hz with collision sub-steps of 3 u or less.
 
 | Value | Tuned | Why |

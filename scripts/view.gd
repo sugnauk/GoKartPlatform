@@ -1,6 +1,7 @@
 extends Node2D
 ## Draws a Sim in the 640x360 pixel view. Purely visual. The camera is either
-## fixed (whole route, editor/menus) or a tilting chase camera that keeps the
+## fixed (whole route, editor/menus), an upright climb camera that scrolls with
+## the kart, or a tilting chase camera that keeps the
 ## kart's travel direction pointing up the screen.
 
 var sim: Sim
@@ -28,6 +29,8 @@ var fallen := {}                   # road index -> t_anim when it crumbled
 var pebble_t := 0.0
 var cliff_edges: Array = []        # cliff edges [a, b, outward normal] for falling pebbles
 var chase := false                 # tilting chase camera
+var climb := false                 # upright camera that scrolls with the kart (vertical climbs)
+var cam_y := 0.0
 var cam_pos := Vector2.ZERO
 var cam_rot := 0.0
 var fixed_offset := Vector2.ZERO   # fixed camera pan (editor)
@@ -98,15 +101,32 @@ func _travel_dir() -> Vector2:
 		return sim.vel.normalized()
 	return sim.forward()
 
+## Climb camera: x frames the level's width, y keeps the kart low on screen.
+const CLIMB_VIEW_H := Gfx.CLIMB_VIEW_H
+const CLIMB_FOLLOW := 7.0
+
+func _climb_x() -> float:
+	return map_box.get_center().x - (Gfx.VIEW.x - Gfx.ORIGIN.x) / Gfx.S * 0.5
+
+func _climb_target() -> float:
+	return Gfx.climb_target(map_box, sim.pos.y)
+
 func snap_camera() -> void:
 	if sim == null:
 		return
+	cam_y = _climb_target()
 	var d := _travel_dir()
 	cam_rot = d.angle() + PI / 2.0
 	cam_pos = sim.pos + d * LOOK_AHEAD
 
 func _update_camera(delta: float) -> void:
-	if not chase or sim == null:
+	if sim == null:
+		return
+	if climb:
+		if sim.state != Sim.FELL:
+			cam_y = lerpf(cam_y, _climb_target(), 1.0 - exp(-CLIMB_FOLLOW * delta))
+		return
+	if not chase:
 		return
 	if sim.state == Sim.FELL or sim.state == Sim.CRASHED:
 		return
@@ -118,7 +138,11 @@ func _update_camera(delta: float) -> void:
 	cam_pos = cam_pos.lerp(want, 1.0 - exp(-CAM_FOLLOW * delta))
 
 func apply_camera() -> void:
-	if chase:
+	if climb:
+		Gfx.cam_pos = Vector2(_climb_x(), cam_y)
+		Gfx.cam_rot = 0.0
+		Gfx.anchor = Gfx.ORIGIN
+	elif chase:
 		Gfx.cam_pos = cam_pos
 		Gfx.cam_rot = cam_rot
 		Gfx.anchor = CHASE_ANCHOR
@@ -263,7 +287,7 @@ func _draw() -> void:
 		_draw_machine_front()
 	if editor_overlay.is_valid():
 		editor_overlay.call(self)
-	if chase and show_minimap:
+	if (chase or (climb and map_box.size.y > CLIMB_VIEW_H)) and show_minimap:
 		_draw_minimap()
 	if flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, Gfx.VIEW), Color(1, 1, 1, flash * 0.35))
@@ -276,7 +300,7 @@ func _draw_void() -> void:
 	var tint: Color = th["tint"]
 	var kind: String = th["town"]
 	var centre := Gfx.VIEW * 0.5
-	var par := (cam_pos * 0.3) if chase else fixed_offset * 0.3
+	var par := (cam_pos * 0.3) if chase else (Vector2(0, cam_y) * 0.3 if climb else fixed_offset * 0.3)
 	for b in town:
 		var v: Vector2 = b[0] - par
 		v = Vector2(fposmod(v.x + 450.0, 900.0) - 450.0, fposmod(v.y + 450.0, 900.0) - 450.0)
@@ -780,11 +804,13 @@ func _draw_landing_flash() -> void:
 		draw_polyline(pp, Color(1, 1, 1, 0.35 + 0.45 * pulse), 1.0)
 
 
-## North-up outline of the route with the kart and finish (chase camera only).
+## North-up outline of the route with the kart and finish (chase camera, or a tall climb).
 func _draw_minimap() -> void:
 	if map_box.size.x <= 0.0:
 		return
 	var area := Rect2(Vector2(Gfx.VIEW.x - 118, Gfx.VIEW.y - 92), Vector2(110, 84))
+	if climb:
+		area = Rect2(Vector2(Gfx.VIEW.x - 34, 34), Vector2(26, Gfx.VIEW.y - 60))
 	var k: float = min(area.size.x / map_box.size.x, area.size.y / map_box.size.y)
 	var off := area.position + (area.size - map_box.size * k) * 0.5
 	var mp := func(p: Vector2) -> Vector2: return off + (p - map_box.position) * k
