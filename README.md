@@ -9,7 +9,7 @@ Built with **Godot 4.3** (GDScript, pure 2D, GL Compatibility renderer). It has 
 
 ## Play online
 
-**https://sugnauk.github.io/gokartplatform/** — runs in a desktop browser (Chrome, Edge or Firefox), keyboard or
+**https://sugnauk.github.io/GoKartPlatform/** — runs in a desktop browser (Chrome, Edge or Firefox), keyboard or
 gamepad. Click the page once so it gets keyboard focus and sound. Personal bests and editor levels are kept in the
 browser's storage.
 
