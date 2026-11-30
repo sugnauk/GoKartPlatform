@@ -68,7 +68,7 @@ Options → Camera also offers **Chase** (the view turns with the kart) and **Fi
   red for road missing or spikes. It's on by default for stages 1–2 and the editor; change it in Options. While
   airborne, the road piece you're about to land on flashes.
 - **Juice:** drift sparks change colour with drift length (white, then gold once a turbo is charged, then blue).
-  You also get landing squash, a lean into drifts, hit-stop on cones and crashes, a small landing kick,
+  You also get landing squash, a lean into drifts, hit-stop on crashes, a small landing kick,
   crumbling cliff pebbles and sweeper dust.
 - **Sound:** a looping tyre screech whose pitch follows the slide, distinct clean and edge landings, and
   procedural chiptune music, one loop per stage theme.
@@ -76,6 +76,9 @@ Options → Camera also offers **Chase** (the view turns with the kart) and **Fi
   attempt at once when you clear a stage.
 - **Themes:** kart track, suburb, roundabout district, roadworks yard and machine deck, each with its own
   scenery far below. The ending puts the broken roads back together.
+- **Performance:** the static world (roads, cliffs, spikes, scenery) is rendered once into a texture per stage;
+  each frame only draws the kart, hazards, cones and effects. The timer counts simulated time, which matches
+  real time as long as the game keeps up (run with `--perf` to print frame cost and real vs simulated time).
 - **Options:** takeoff preview, assist mode, shake, hit-stop, ghost, colour-blind hazard outlines, kart colour,
   music and effects volume, and keyboard/pad remapping. Assist widens the timing windows and runs at 85% speed;
   records are not saved while it's on. Three extra kart colours unlock with every cone.

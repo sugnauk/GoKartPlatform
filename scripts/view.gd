@@ -30,6 +30,14 @@ var pebble_t := 0.0
 var cliff_edges: Array = []        # cliff edges [a, b, outward normal] for falling pebbles
 var chase := false                 # tilting chase camera
 var climb := false                 # upright camera that scrolls with the kart (vertical climbs)
+# Static-world cache: the roads, hazards bases, spikes and scenery are rendered once into a
+# texture by a second copy of this view (layer_mode "static"); the live view just blits it.
+var use_cache := false
+var layer_mode := "full"           # full / static
+var cache_vp: SubViewport
+var cache_origin := Vector2.ZERO   # plane point drawn at CACHE_ANCHOR in the cache texture
+const CACHE_ANCHOR := Vector2(0, 60)
+var pred := {}                     # takeoff prediction shared by preview and landing flash
 var cam_y := 0.0
 var cam_pos := Vector2.ZERO
 var cam_rot := 0.0
@@ -94,6 +102,35 @@ func _prepare() -> void:
 			if e.length() > 4.0:
 				cliff_edges.append([a, b, Vector2(e.y, -e.x)])
 	snap_camera()
+	if use_cache and layer_mode == "full":
+		_build_cache()
+
+func _build_cache() -> void:
+	if cache_vp:
+		cache_vp.queue_free()
+		cache_vp = null
+	var x0: float = min(_climb_x(), map_box.position.x - 60.0)
+	var y0: float = map_box.position.y - 70.0
+	cache_origin = Vector2(x0, y0)
+	var w: int = int(max(Gfx.VIEW.x + 16.0, (map_box.end.x + 60.0 - x0) * Gfx.S))
+	var h: int = int((map_box.end.y + 70.0 - y0) * Gfx.KY * Gfx.S + CACHE_ANCHOR.y + 40.0)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(w, mini(h, 8000))
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var cv: Node2D = get_script().new()
+	cv.layer_mode = "static"
+	cv.cache_origin = cache_origin
+	cv.show_paths = show_paths
+	cv.set_sim(sim)
+	vp.add_child(cv)
+	add_child(vp)
+	cache_vp = vp
+
+func _cache_ready() -> bool:
+	return use_cache and cache_vp != null and not chase and assemble >= 1.0
 
 # --- Camera ----------------------------------------------------------------------
 func _travel_dir() -> Vector2:
@@ -156,12 +193,16 @@ func burst(p: Vector2, z: float, n: int, color: Color, spd := 60.0, up := 60.0) 
 			"vz": randf_range(0.4, 1.0) * up, "life": randf_range(0.25, 0.5), "c": color})
 
 func _process(delta: float) -> void:
+	if layer_mode == "static":
+		set_process(false)
+		return
 	t_anim += delta
 	flash = max(0.0, flash - delta * 4.0)
 	shake = max(0.0, shake - delta * 3.0)
 	position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * shake * 2.0
 	squash = max(0.0, squash - delta)
 	_update_camera(delta)
+	pred = sim.predict_hop() if sim and sim.state == Sim.RUNNING and (sim.drifting or sim.airborne) else {}
 	for pt in particles:
 		pt["p"] += pt["v"] * delta
 		pt["vz"] -= 300.0 * delta
@@ -211,7 +252,13 @@ func _spawn_ambient(delta: float) -> void:
 
 # ---------------------------------------------------------------------------
 func _draw() -> void:
+	if layer_mode == "static":
+		_draw_static()
+		return
 	apply_camera()
+	if _cache_ready():
+		_draw_fast()
+		return
 	_draw_void()
 	if sim == null:
 		return
@@ -581,7 +628,9 @@ func _draw_sweeper(sw: Dictionary) -> void:
 	draw_rect(Rect2(e2.floor(), Vector2(1, 1)), Color.WHITE)
 
 func _draw_skids() -> void:
-	for s in sim.skids:
+	var from: int = max(0, sim.skids.size() - 600)
+	for k in range(from, sim.skids.size()):
+		var s: Array = sim.skids[k]
 		draw_line(Gfx.proj(s[0]), Gfx.proj(s[1]), Color(0.08, 0.07, 0.1, 0.55), 1.0)
 
 func _draw_kart() -> void:
@@ -774,7 +823,7 @@ func _draw_arm(sw: Dictionary) -> void:
 func _draw_preview() -> void:
 	if sim.state != Sim.RUNNING or not (sim.drifting or sim.airborne):
 		return
-	var pr := sim.predict_hop()
+	var pr := pred
 	if pr.is_empty():
 		return
 	var pts: Array = pr["pts"]
@@ -791,7 +840,7 @@ func _draw_preview() -> void:
 func _draw_landing_flash() -> void:
 	if not sim.airborne:
 		return
-	var pr := sim.predict_hop()
+	var pr := pred
 	if pr.is_empty():
 		return
 	var land: Vector2 = pr["land"]
@@ -826,3 +875,140 @@ func _draw_minimap() -> void:
 	draw_rect(Rect2(fc - Vector2(2, 2), Vector2(4, 4)), Color("#ffd166"))
 	var kc: Vector2 = mp.call(sim.pos)
 	draw_rect(Rect2(kc - Vector2(1.5, 1.5), Vector2(3, 3)), kart_body.lightened(0.3))
+
+
+# --- Cached static world ------------------------------------------------------
+## Static copy: scenery, roads, finish markings, sweeper paths, spike bases, teeth and kerbs.
+func _draw_static() -> void:
+	Gfx.cam_pos = cache_origin
+	Gfx.cam_rot = 0.0
+	Gfx.anchor = CACHE_ANCHOR
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(str(sim.level.get("name", ""))) + 7
+	var th: Dictionary = theme if not theme.is_empty() else THEMES["city"]
+	var tint: Color = th["tint"]
+	var area := Rect2(Vector2.ZERO, Vector2(get_viewport().size))
+	var count := int(area.get_area() / 1500.0)
+	for i in count:
+		var p := Vector2(rng.randf_range(0, area.size.x), rng.randf_range(0, area.size.y))
+		var sz := Vector2(rng.randf_range(6, 22), rng.randf_range(4, 14))
+		_draw_scenery_item(str(th["town"]), p, sz, rng.randf(), tint)
+	for i in sim.roads.size():
+		if sim.roads[i]["crumble"] <= 0.0:
+			_draw_road_sides(sim.roads[i])
+	for i in sim.roads.size():
+		if sim.roads[i]["crumble"] <= 0.0:
+			_draw_road_top(sim.roads[i], speckles[i] if i < speckles.size() else PackedVector2Array())
+	_draw_finish_flat()
+	if show_paths:
+		for sw in sim.sweepers:
+			if sw["type"] == "path":
+				_draw_sweeper_path(sw)
+	for sp in sim.spikes:
+		_draw_spike_base(sp)
+	var items: Array = []
+	for sp in sim.spikes:
+		if sp["style"] == "kerb":
+			items.append([Geom.aabb(sp["poly"]).end.y, _draw_kerb.bind(sp)])
+		else:
+			for p in _teeth(sp):
+				items.append([p.y, Gfx.tooth.bind(self, p, sp["h"])])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	for it in items:
+		it[1].call()
+
+func _draw_scenery_item(kind: String, p: Vector2, s: Vector2, r: float, tint: Color) -> void:
+	var shade: float = 0.13 + r * 0.07
+	var col := Color(shade * tint.r, shade * tint.g, shade * tint.b)
+	match kind:
+		"trees":
+			draw_circle(p + s * 0.5, s.y * 0.6, col)
+			draw_circle(p + s * 0.5 + Vector2(-1, -1), s.y * 0.35, col.lightened(0.12))
+		"roofs":
+			draw_rect(Rect2(p + Vector2(0, s.y * 0.4), Vector2(s.x, s.y * 0.6)), col)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-1, s.y * 0.4), p + Vector2(s.x * 0.5, 0), p + Vector2(s.x + 1, s.y * 0.4)]), col.lightened(0.15))
+			if r > 0.5:
+				draw_rect(Rect2(p + Vector2(2, s.y * 0.6), Vector2(2, 2)), Color("#8a7340"))
+		"grid":
+			draw_rect(Rect2(p, s), col)
+			for k in int(s.x / 4):
+				if fmod(r * 13.0 + k, 3.0) < 1.2:
+					draw_rect(Rect2(p + Vector2(1 + k * 4, 2), Vector2(1, 1)), Color("#9fb6e0") * 0.6)
+		"works":
+			draw_rect(Rect2(p, Vector2(s.x, 2)), col.lightened(0.1))
+			if r > 0.55:
+				for k in int(s.x / 3):
+					draw_rect(Rect2(p + Vector2(k * 3, -2), Vector2(1, 2)), Color("#b5642a") * 0.7 if k % 2 == 0 else Color("#7a6a5a") * 0.7)
+		"pipes":
+			draw_rect(Rect2(p, Vector2(s.x, 3)), col)
+			draw_rect(Rect2(p + Vector2(s.x * 0.4, 0), Vector2(3, s.y)), col.lightened(0.1))
+		_:
+			draw_rect(Rect2(p, s), col)
+			draw_rect(Rect2(p, Vector2(s.x, 2)), col.lightened(0.2))
+
+## Live view on top of the cached static world: only things that move or animate.
+func _draw_fast() -> void:
+	var th: Dictionary = theme if not theme.is_empty() else THEMES["city"]
+	var bands: Array = th["bands"]
+	for i in bands.size():
+		draw_rect(Rect2(0, i * 90, 640, 90), Color(bands[i]))
+	if sim == null:
+		return
+	var decor := "machine" if force_machine else str(sim.level.get("decor", ""))
+	if decor == "machine":
+		_draw_machine_back()
+	var falling_behind := sim.state == Sim.FELL and sim.z < -3.0
+	if falling_behind:
+		_draw_kart()
+	draw_texture(cache_vp.get_texture(), (Gfx.proj(cache_origin) - CACHE_ANCHOR).round())
+	for i in sim.roads.size():
+		if sim.roads[i]["crumble"] > 0.0 and _piece_xform(i):
+			_draw_road_sides(sim.roads[i])
+			_draw_road_top(sim.roads[i], speckles[i] if i < speckles.size() else PackedVector2Array())
+	draw_set_transform(Vector2.ZERO)
+	for b in sim.boosts:
+		_draw_boost(b)
+	_draw_landing_flash()
+	_draw_skids()
+	if preview_on:
+		_draw_preview()
+	for g in ghosts:
+		Gfx.shadow(self, g.pos + Vector2(1.5, 1.5), T.KART_HALF_LEN, T.KART_HALF_WID, g.heading, 0.12)
+	if sim.state != Sim.FELL:
+		Gfx.shadow(self, sim.pos + Vector2(1.5, 1.5), T.KART_HALF_LEN + 0.5, T.KART_HALF_WID + 0.5, sim.heading, 0.42 if sim.z > 0.5 else 0.3)
+	var cb: bool = Options.get_opt("colorblind")
+	for sw in sim.sweepers:
+		draw_colored_polygon(Gfx.ellipse(sw["pos"] + Vector2(1.5, 1.5), T.SWEEPER_R + 0.5), Color(0, 0, 0, 0.3))
+		if cb:
+			var ring := Gfx.ellipse(sw["pos"], T.SWEEPER_R + T.KART_HIT_R, 0.0, 16)
+			ring.append(ring[0])
+			draw_polyline(ring, Color("#ffe14d"), 1.0)
+	var items: Array = []
+	for c in sim.cones:
+		if c["z"] > -40.0:
+			items.append([c["pos"].y, _draw_cone.bind(c)])
+	for sw in sim.sweepers:
+		if sw["type"] == "arm":
+			items.append([sw["c"].y, _draw_arm.bind(sw)])
+		else:
+			items.append([sw["pos"].y, _draw_sweeper.bind(sw)])
+	for g in ghosts:
+		items.append([g.pos.y, _draw_ghost.bind(g)])
+	if str(sim.level["finish"].get("style", "flag")) == "button":
+		items.append([sim.finish_box.get_center().y, _draw_button])
+	else:
+		items.append([sim.finish_box.position.y, _draw_flag])
+	if not falling_behind:
+		items.append([sim.pos.y + 0.1, _draw_kart])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	for it in items:
+		it[1].call()
+	for pt in particles:
+		var sp := Gfx.proj(pt["p"], pt["z"])
+		draw_rect(Rect2(sp.floor(), Vector2(1, 1)), pt["c"])
+	if editor_overlay.is_valid():
+		editor_overlay.call(self)
+	if (climb and map_box.size.y > CLIMB_VIEW_H) and show_minimap:
+		_draw_minimap()
+	if flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, Gfx.VIEW), Color(1, 1, 1, flash * 0.35))

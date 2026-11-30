@@ -208,7 +208,7 @@ static func options(main: Node) -> Control:
 	_cycle(vb, "Takeoff preview", "preview", ["early", "on", "off"], ["Stages 1-2 and editor", "Always", "Off"])
 	_cycle(vb, "Assist (wider timing, 85% speed, no records)", "assist", [false, true], ["Off", "On"])
 	_cycle(vb, "Screen shake", "shake", [true, false], ["On", "Off"])
-	_cycle(vb, "Hit-stop on cones and crashes", "hitstop", [true, false], ["On", "Off"])
+	_cycle(vb, "Hit-stop on crashes", "hitstop", [true, false], ["On", "Off"])
 	_cycle(vb, "Best-time ghost", "ghost", [true, false], ["On", "Off"])
 	_cycle(vb, "Colour-blind hazard outlines", "colorblind", [false, true], ["Off", "On"])
 	var colours := []

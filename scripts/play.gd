@@ -67,6 +67,7 @@ func _ready() -> void:
 	svp.snap_2d_vertices_to_pixel = true
 	cont.add_child(svp)
 	view = ViewScript.new()
+	view.use_cache = str(Options.get_opt("camera")) != "chase"
 	svp.add_child(view)
 	sim = Sim.new(level)
 	view.set_sim(sim)
@@ -81,6 +82,7 @@ func _ready() -> void:
 	_load_script()
 	_load_ghost()
 	Music.play_theme(str(level.get("theme", "kart")))
+	perf_on = main.args.has("perf")
 	Engine.physics_ticks_per_second = 120
 
 func _label(txt: String, size: int, pos: Vector2, color := Color.WHITE) -> Label:
@@ -229,8 +231,8 @@ func _handle_events() -> void:
 				Sfx.play("clank", 0.7)
 				view.burst(ev[1], -2.0, 12, Color("#5d5147"), 60.0, 20.0)
 			"cone":
-				if Options.get_opt("hitstop"):
-					hitstop = 3
+				# no simulation pause here: the timer must keep real time
+				view.flash = max(view.flash, 0.15)
 				Sfx.play("cone", randf_range(0.92, 1.12))
 				_floater("+100", ev[1])
 				view.burst(ev[1], 4.0, 6, Color("#ff8a2a"), 50.0, 60.0)
@@ -254,7 +256,33 @@ func _floater(txt: String, p: Vector2) -> void:
 	var l := _label(txt, 22, Gfx.proj(p, 14.0) * SCALE - Vector2(24, 20), Color("#ffb347"))
 	floaters.append([l, 0.0])
 
+# --- Performance probe (--perf): frame cost and real vs simulated time -----------
+var perf_frames: Array = []
+var perf_real := 0.0
+var perf_on := false
+var slow_note: Label
+var real_since_start := 0.0
+
+func _perf(delta: float) -> void:
+	if sim.state == Sim.RUNNING:
+		real_since_start += delta
+	if not perf_on:
+		return
+	if sim.started and sim.state == Sim.RUNNING:
+		perf_frames.append(delta)
+		perf_real += delta
+	if sim.state == Sim.CLEARED or (sim.is_over() and perf_frames.size() > 0):
+		var n := perf_frames.size()
+		var worst := 0.0
+		var total := 0.0
+		for f in perf_frames:
+			worst = max(worst, f)
+			total += f
+		print("PERF stage=%d frames=%d avg_ms=%.1f worst_ms=%.1f real=%.2f sim=%.2f ratio=%.3f" % [index + 1, n, 1000.0 * total / max(n, 1), worst * 1000.0, perf_real, sim.time, sim.time / max(perf_real, 0.001)])
+		get_tree().quit()
+
 func _process(delta: float) -> void:
+	_perf(delta)
 	lbl_time.text = _fmt(sim.time)
 	var tot := sim.cones_total()
 	lbl_cones.text = ("Cones %d/%d   %d pts" % [sim.cones_hit, tot, sim.score]) if tot > 0 else ""
