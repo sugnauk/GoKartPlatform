@@ -23,7 +23,7 @@ func _init():
 				for inp in r["inputs"]:
 					s2.step(inp)
 					for e in s2.events:
-						print("   t%d %s (%.0f,%.0f) trav=%.0f" % [s2.tick, e[0], s2.pos.x, s2.pos.y, rad_to_deg(s2.vel.angle())])
+						print("   t%d %s (%.0f,%.0f) hd=%.0f v=%.0f" % [s2.tick, e[0], s2.pos.x, s2.pos.y, rad_to_deg(s2.heading), s2.speed()])
 			var ok: bool = r["state"] == Sim.CLEARED
 			all_ok = all_ok and ok
 			print("%-20s %-6s %s time=%.2f cones=%d/%d tick=%d end=(%.0f,%.0f)" % [name, line, "CLEAR" if ok else "FAIL(%d)" % r["state"], r["time"], r["cones"], r["total"], r["tick"], r["pos"].x, r["pos"].y])
@@ -31,50 +31,25 @@ func _init():
 				for l in r["log"]:
 					print("    t%d %s at (%.0f,%.0f) trav=%.0f" % [l[0], l[1], l[2].x, l[2].y, l[3]])
 				var s: Sim = r["sim"]
-			if a.has("arcs"):
-				var s3 := Sim.new(lv)
-				var line_pts := ""
-				for inp in r["inputs"]:
-					s3.step(inp)
-					if s3.drifting and s3.drift_ticks % 5 == 0:
-						line_pts += "(%.0f,%.0f) " % [s3.pos.x, s3.pos.y]
-					for e in s3.events:
-						if e[0] == "hop": line_pts += "HOP "
-				print("    arcs: " + line_pts)
 			if ok and a.has("robust"):
+				# for each hop: how many ticks early or late can it be pressed and still clear?
 				var plan: Array = plans[name][line]
 				for k in plan.size():
-					if not plan[k].has("drift") or not plan[k].get("hop", true):
+					if not plan[k].get("hop", false):
 						continue
-					var good := []
-					for dd in range(-20, 21, 2):
+					var lo := 0
+					var hi := 0
+					for d in range(1, 25):
 						var p2: Array = plan.duplicate(true)
-						p2[k]["to"] = float(plan[k]["to"]) + dd * plan[k]["drift"]
-						var r2: Dictionary = Bot.run(lv, p2)
-						if r2["state"] == Sim.CLEARED:
-							good.append(dd)
-						elif a.has("adapt"):
-							# could a player recover by adjusting the next drift(s)?
-							var nxt := []
-							for m in range(k + 1, plan.size()):
-								if plan[m].has("drift"):
-									nxt.append(m)
-								if nxt.size() == 3:
-									break
-							var found := false
-							for o1 in [0, -8, -4, 4, 8]:
-								for o2 in [0, -6, 6]:
-									for o3 in [0, -6, 6]:
-										if found: break
-										var p3: Array = p2.duplicate(true)
-										if nxt.size() > 0: p3[nxt[0]]["to"] = float(plan[nxt[0]]["to"]) + o1 * plan[nxt[0]]["drift"]
-										if nxt.size() > 1: p3[nxt[1]]["to"] = float(plan[nxt[1]]["to"]) + o2 * plan[nxt[1]]["drift"]
-										if nxt.size() > 2: p3[nxt[2]]["to"] = float(plan[nxt[2]]["to"]) + o3 * plan[nxt[2]]["drift"]
-										if Bot.run(lv, p3)["state"] == Sim.CLEARED:
-											found = true
-							if found:
-								good.append(dd)
-					print("    step %d drift%+d to %s: clears for offsets %s" % [k, plan[k]["drift"], plan[k]["to"], str(good)])
+						p2[k]["off"] = float(plan[k].get("off", 0)) - d
+						if Bot.run(lv, p2)["state"] != Sim.CLEARED: break
+						lo = -d
+					for d in range(1, 25):
+						var p2: Array = plan.duplicate(true)
+						p2[k]["off"] = float(plan[k].get("off", 0)) + d
+						if Bot.run(lv, p2)["state"] != Sim.CLEARED: break
+						hi = d
+					print("    hop %d at %s: window %d..%+d ticks (%d ms)" % [k, str(plan[k]["go"]), lo, hi, int((hi - lo + 1) * 1000.0 / 120.0)])
 			if ok and a.has("write"):
 				if not sols.has(name) or not written.has(name):
 					sols[name] = {}

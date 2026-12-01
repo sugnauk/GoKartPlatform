@@ -7,7 +7,7 @@ const KART_COLORS := [
 	["Lime", Color("#8fd13f")], ["Grape", Color("#9b59d0")], ["Gold", Color("#e8b630")],
 ]
 const FREE_COLORS := 3            # the rest unlock by collecting every cone
-const REBINDABLE := ["steer_left", "steer_right", "accelerate", "brake", "drift", "jump", "retry"]
+const REBINDABLE := ["steer_left", "steer_right", "accelerate", "brake", "jump", "retry"]
 
 var cfg := ConfigFile.new()
 var defaults := {
@@ -52,7 +52,7 @@ func apply() -> void:
 	T.JUMP_BUFFER_TICKS = 10 if assist else 7
 	T.COYOTE_TICKS = 9 if assist else 6
 	T.EDGE_TOLERANCE = 3.0 if assist else 2.0
-	T.LAND_ASSIST = 9.0 if assist else 6.0
+	T.LAND_ASSIST = 7.0 if assist else 4.0
 	Engine.time_scale = 0.85 if assist else 1.0
 	apply_binds()
 

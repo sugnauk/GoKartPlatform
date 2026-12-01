@@ -133,7 +133,6 @@ func _setup_input() -> void:
 		"steer_right": [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0), _btn(JOY_BUTTON_DPAD_RIGHT)],
 		"accelerate": [_key(KEY_W), _key(KEY_UP), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
 		"brake": [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
-		"drift": [_key(KEY_SHIFT), _btn(JOY_BUTTON_RIGHT_SHOULDER)],
 		"jump": [_key(KEY_SPACE), _btn(JOY_BUTTON_A)],
 		"retry": [_key(KEY_R), _btn(JOY_BUTTON_Y)],
 		"menu_back": [_key(KEY_ESCAPE), _btn(JOY_BUTTON_B), _btn(JOY_BUTTON_START)],

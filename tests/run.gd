@@ -28,7 +28,7 @@ func _init():
 		for e in sim.events:
 			print("t%4d %-9s pos=(%.1f,%.1f) vel=%.0f trav=%.1f head=%.1f %s" % [sim.tick, e[0], sim.pos.x, sim.pos.y, sim.speed(), rad_to_deg(sim.vel.angle()), rad_to_deg(sim.heading), str(e[1]) if e[0]!="cone" else ""])
 		if every > 0 and sim.tick % every == 0 and sim.state == Sim.RUNNING:
-			print("     t%4d pos=(%.1f,%.1f) v=%.0f trav=%.1f z=%.1f %s" % [sim.tick, sim.pos.x, sim.pos.y, sim.speed(), rad_to_deg(sim.vel.angle()), sim.z, "D" if sim.drifting else ""])
+			print("     t%4d pos=(%.1f,%.1f) v=%.0f trav=%.1f z=%.1f %s" % [sim.tick, sim.pos.x, sim.pos.y, sim.speed(), rad_to_deg(sim.vel.angle()), sim.z, "A" if sim.airborne else ""])
 		if sim.is_over() and sim.fail_time > 0.05 or sim.state == Sim.CLEARED:
 			break
 	print("END state=%d time=%.2f score=%d cones=%d/%d pos=(%.1f,%.1f)" % [sim.state, sim.time, sim.score, sim.cones_hit, sim.cones_total(), sim.pos.x, sim.pos.y])

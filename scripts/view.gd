@@ -202,7 +202,7 @@ func _process(delta: float) -> void:
 	position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * shake * 2.0
 	squash = max(0.0, squash - delta)
 	_update_camera(delta)
-	pred = sim.predict_hop() if sim and sim.state == Sim.RUNNING and (sim.drifting or sim.airborne) else {}
+	pred = sim.predict_hop() if sim and sim.state == Sim.RUNNING and true else {}
 	for pt in particles:
 		pt["p"] += pt["v"] * delta
 		pt["vz"] -= 300.0 * delta
@@ -216,20 +216,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _spawn_ambient(delta: float) -> void:
-	# drift sparks from the rear tyres; colour shows how long the drift has been held
-	if sim.drifting and sim.state == Sim.RUNNING:
-		var held := sim.drift_ticks * Sim.DT
-		var col := Color("#d9d6e6")
-		if held >= 1.0:
-			col = Color("#6ad1ff")
-		elif held >= T.TURBO_DRIFT_TIME:
-			col = Color("#ffd166")
-		var f := sim.forward()
-		for side in [-1.0, 1.0]:
-			var rear: Vector2 = sim.pos - f * 5.0 + f.orthogonal() * side * 4.5
-			particles.append({"p": rear, "z": 0.5, "v": -f * randf_range(30, 70) + f.orthogonal() * side * randf_range(5, 25),
-				"vz": randf_range(20, 50), "life": randf_range(0.08, 0.18), "c": col})
-	# turbo flames
+	# boost flames
 	if sim.turbo > 0.0 and sim.state == Sim.RUNNING:
 		var f2 := sim.forward()
 		particles.append({"p": sim.pos - f2 * 7.0, "z": 2.0 + sim.z, "v": -f2 * 50.0, "vz": 10.0, "life": 0.12,
@@ -642,7 +629,7 @@ func _draw_kart() -> void:
 	elif sim.airborne:
 		var u := sim.z / T.HOP_HEIGHT
 		sq = Vector2(1.0 - 0.06 * u, 1.0 + 0.18 * u)
-	var lean := float(sim.drift_dir) * 1.1 if sim.drifting else 0.0
+	var lean := -sim.steer_in * 0.8 if not sim.airborne and sim.speed() > 60.0 else 0.0
 	draw_kart(self, sim.pos, sim.z, yaw, sim.steer_in, kart_body, sq, lean)
 
 func _draw_ghost(g: Sim) -> void:
@@ -670,7 +657,7 @@ static func draw_kart(ci: CanvasItem, pos: Vector2, z: float, heading: float, st
 	for pr in parts:
 		var local: Vector2 = (pr[0] as Vector2) * sq.x
 		if pr[1] >= 2.5:
-			local.y += lean          # upper body leans into the drift
+			local.y += lean          # upper body leans into the turn
 		var c: Vector2 = pos + local.rotated(yaw)
 		rot.append([c.y + pr[1] * 0.08, c, pr])
 	rot.sort_custom(func(a, b): return a[0] < b[0])
@@ -821,7 +808,7 @@ func _draw_arm(sw: Dictionary) -> void:
 		draw_line(Gfx.proj(c), Gfx.proj(tip), Color("#ffe14d"), 1.0)
 
 func _draw_preview() -> void:
-	if sim.state != Sim.RUNNING or not (sim.drifting or sim.airborne):
+	if sim.state != Sim.RUNNING:
 		return
 	var pr := pred
 	if pr.is_empty():

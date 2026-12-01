@@ -283,7 +283,7 @@ func _place(p: Vector2) -> void:
 			level["finish"]["y"] = y
 			sel = {"kind": "finish"}
 		"prompt":
-			level["prompts"].append({"x": x, "y": y, "r": 40.0, "text": "Hold SHIFT + steer, tap SPACE to hop!"})
+			level["prompts"].append({"x": x, "y": y, "r": 40.0, "text": "Tap SPACE to hop the gap!"})
 			sel = {"kind": "prompts", "i": level["prompts"].size() - 1}
 	if tool != "cone":
 		_set_tool("select")
@@ -624,7 +624,7 @@ func _refresh_props() -> void:
 			_prop_label("Crumbles this many seconds after you touch it (0 = solid)", Color("#c9c6e6"), 13)
 			_num_field(it, "crumble", 0, 10, 0.05)
 		"boosts":
-			_prop_label("Boost strip (triggers a mini-turbo)")
+			_prop_label("Boost strip (a burst of speed for long jumps)")
 			_shape_fields(it)
 		"spikes":
 			var style := str(it.get("style", "spikes"))
@@ -763,13 +763,13 @@ func _overlay(ci: CanvasItem) -> void:
 				ci.draw_polyline(_closed(Gfx.ppoly(Geom.shape_poly(it))), col, 1.0)
 				if sel["kind"] == "pieces":
 					# how far a full-speed hop can reach from this piece
-					var reach := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * T.HOP_TIME
+					var reach := T.MAX_SPEED * T.HOP_TIME
 					for ring in Geometry2D.offset_polygon(Geom.shape_poly(it), reach):
 						ci.draw_polyline(_closed(Gfx.ppoly(ring)), Color(0.5, 1.0, 0.7, 0.3), 1.0)
-	# hop reach rings at the cursor: measured hop length at drift speed (and at a slower 180 u/s)
+	# hop reach rings at the cursor: hop length at top speed (and at a slower 120 u/s)
 	if show_reach and tool == "select" and not dragging:
-		var full := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * T.HOP_TIME
-		var slow := 180.0 * T.HOP_TIME
+		var full := T.MAX_SPEED * T.HOP_TIME
+		var slow := 120.0 * T.HOP_TIME
 		ci.draw_polyline(_closed(Gfx.ellipse(mouse_plane, full, 0.0, 48)), Color(0.5, 1.0, 0.7, 0.35), 1.0)
 		ci.draw_polyline(_closed(Gfx.ellipse(mouse_plane, slow, 0.0, 48)), Color(0.5, 1.0, 0.7, 0.18), 1.0)
 	elif tool != "select":
@@ -805,7 +805,7 @@ func _check() -> Array:
 	var polys := []
 	for p in level["pieces"]:
 		polys.append(Geom.shape_poly(p))
-	var reach := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * T.HOP_TIME
+	var reach := T.MAX_SPEED * T.HOP_TIME
 	for i in polys.size():
 		var nearest := INF
 		for j in polys.size():
@@ -963,17 +963,19 @@ func _show_help() -> void:
 - Del deletes, Ctrl+D duplicates, Ctrl+Z / Ctrl+Y undo / redo.
 - Right-click or Esc deselects. Right- or middle-drag pans the view (arrow keys
   pan too when nothing is selected). G toggles the grid.
-- H toggles the hop-reach rings: the outer ring is how far a hop at full
-  drift speed carries the kart, the inner one is a slower (180 u/s) hop.
+- H toggles the hop-reach rings: the outer ring is how far a hop at top
+  speed carries the kart, the inner one is a slower (120 u/s) hop.
 - Levels can be up to 1200 x 1200; in play the chase camera follows the kart.
 
-- Sweeper arm (Y) spins round its hub; Boost strip (B) gives a mini-turbo.
+- Sweeper arm (Y) spins round its hub; Boost strip (B) gives a burst of speed.
 - Select a road piece to see how far a hop can reach from it (green outline)
   and set "crumble" to make it fall that many seconds after the kart touches it.
 - With nothing selected: theme, medal times and the Check level button.
 
 RULES THE GAME USES
 - The kart needs road under its footprint; gaps must be hopped.
+- Space hops straight ahead at any time. Hop length is speed x 0.33 s:
+  about 59 u at top speed, 80 u off a boost strip, less if you brake.
 - Spikes and sweepers crash a grounded or low kart. Kerbs are low walls.
 - Cones are worth 100 points each. Finish: flag zone or big red button.
 

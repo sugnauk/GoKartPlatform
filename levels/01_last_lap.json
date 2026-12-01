@@ -4,124 +4,112 @@
  "name": "Last Lap",
  "theme": "kart",
  "start": {
-  "x": 70,
-  "y": 620,
+  "x": 240,
+  "y": 910,
   "angle": -90
  },
  "pieces": [
   {
    "type": "rect",
-   "x": 70,
-   "y": 435,
+   "x": 240.0,
+   "y": 825.0,
    "w": 60,
-   "h": 410,
+   "h": 250,
    "angle": 0,
    "style": "track"
   },
   {
    "type": "rect",
-   "x": 240,
-   "y": 232,
-   "w": 400,
-   "h": 104,
+   "x": 240.0,
+   "y": 594.0,
+   "w": 60,
+   "h": 148,
    "angle": 0,
    "style": "track"
   },
   {
    "type": "rect",
-   "x": 315,
-   "y": 100,
-   "w": 250,
-   "h": 160,
+   "x": 315.0,
+   "y": 470.0,
+   "w": 212.13203435596427,
+   "h": 60,
+   "angle": -45.0,
+   "style": "track"
+  },
+  {
+   "type": "rect",
+   "x": 390.0,
+   "y": 308.0,
+   "w": 60,
+   "h": 224,
+   "angle": 0,
+   "style": "track"
+  },
+  {
+   "type": "rect",
+   "x": 390.0,
+   "y": 101.0,
+   "w": 90,
+   "h": 122,
    "angle": 0,
    "style": "apron"
   }
  ],
- "spikes": [
-  {
-   "type": "rect",
-   "x": 315,
-   "y": 182.5,
-   "w": 250,
-   "h": 5,
-   "angle": 0,
-   "style": "kerb"
-  },
-  {
-   "type": "rect",
-   "x": 437,
-   "y": 232,
-   "w": 6,
-   "h": 104,
-   "angle": 0,
-   "style": "kerb"
-  },
-  {
-   "type": "rect",
-   "x": 70,
-   "y": 178,
-   "w": 60,
-   "h": 6,
-   "angle": 0,
-   "style": "kerb"
-  }
- ],
+ "spikes": [],
  "sweepers": [],
  "cones": [
   [
-   210,
-   249
+   240,
+   600
   ],
   [
-   238,
-   240
+   315,
+   470
+  ],
+  [
+   390,
+   300
   ]
  ],
  "boosts": [],
  "prompts": [
   {
-   "x": 70,
-   "y": 600,
+   "x": 240,
+   "y": 900,
+   "r": 40,
+   "text": "Hold W (RT) to drive.  Steer with A / D (stick)."
+  },
+  {
+   "x": 240,
+   "y": 780,
+   "r": 60,
+   "text": "Tap SPACE (A) to hop the gap. The marker shows where you'll land."
+  },
+  {
+   "x": 240,
+   "y": 580,
    "r": 50,
-   "text": "Hold W (RT) to accelerate.  Steer with A / D (stick)."
+   "text": "Steer onto the diagonal. Let go and the kart runs straight."
   },
   {
-   "x": 70,
-   "y": 290,
-   "r": 60,
-   "text": "Steer RIGHT round the corner (ease off W, or tap S to brake)."
-  },
-  {
-   "x": 170,
-   "y": 245,
-   "r": 40,
-   "text": "Hold SHIFT (RB) and steer LEFT to drift!"
-  },
-  {
-   "x": 245,
-   "y": 225,
-   "r": 40,
-   "text": "Tap SPACE (A) mid-drift to hop the kerb!"
-  },
-  {
-   "x": 380,
-   "y": 240,
-   "r": 60,
-   "text": "Drift LEFT, then tap SPACE to hop onto the apron."
+   "x": 390,
+   "y": 260,
+   "r": 55,
+   "text": "Hop as late as you dare: the closer to the edge, the further you land."
   }
  ],
  "finish": {
   "type": "rect",
-  "x": 315,
-  "y": 100,
-  "w": 220,
-  "h": 140,
-  "angle": 0,
+  "x": 390,
+  "y": 80,
+  "w": 20,
+  "h": 76,
+  "angle": -90,
   "style": "flag"
  },
  "targets": [
-  3.6,
-  4.1,
-  5.5
+  5.7,
+  6.5,
+  8.0
  ]
 }

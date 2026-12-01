@@ -23,22 +23,13 @@ var heading := 0.0
 var z := 0.0
 var airborne := false
 var air_ticks := 0
-var air_turn := 0.0        # signed total airborne turn, locked at takeoff
-var air_dir := 0
-var queued_dir := 0
-var drifting := false
-var drift_dir := 0
-var drift_ticks := 0
 var jump_prev := false
-var drift_prev := false
 var jump_buffer := 0
 var off_road_ticks := 0
 var steer_in := 0.0
 var turbo := 0.0            # remaining mini-turbo time
 var turbo_mult := 1.1       # speed cap multiplier of the current turbo
-var turbo_charged := false  # hop came from a long drift
-var air_nudge := 0.0        # accumulated airborne nudge (rad)
-var recover := 0.0          # remaining post-drift grip blend
+var air_steer := 0.0        # accumulated airborne steer (rad)
 var steer_ramp := 0.0       # 0..1 steering ease-in
 
 # Attempt state
@@ -110,20 +101,11 @@ func reset() -> void:
 	z = 0.0
 	airborne = false
 	air_ticks = 0
-	air_turn = 0.0
-	air_dir = 0
-	queued_dir = 0
-	drifting = false
-	drift_dir = 0
-	drift_ticks = 0
 	turbo = 0.0
-	turbo_mult = T.TURBO_MULT
-	turbo_charged = false
-	air_nudge = 0.0
-	recover = 0.0
+	turbo_mult = T.BOOST_MULT
+	air_steer = 0.0
 	steer_ramp = 0.0
 	jump_prev = true   # a held Jump from before the reset never counts as a press
-	drift_prev = false
 	jump_buffer = 0
 	off_road_ticks = 0
 	steer_in = 0.0
@@ -155,20 +137,18 @@ func forward() -> Vector2:
 	return Vector2.from_angle(heading)
 
 # ---------------------------------------------------------------------------
-## inp: {steer:-1..1, throttle:0..1, brake:0..1, drift:bool, jump:bool (held)}
+## inp: {steer:-1..1, throttle:0..1, brake:0..1, jump:bool (held)}
 func step(inp: Dictionary) -> void:
 	events.clear()
 	var steer: float = clampf(float(inp.get("steer", 0.0)), -1.0, 1.0)
 	var throttle: float = clampf(float(inp.get("throttle", 0.0)), 0.0, 1.0)
 	var brake: float = clampf(float(inp.get("brake", 0.0)), 0.0, 1.0)
-	var drift: bool = inp.get("drift", false)
 	var jump: bool = inp.get("jump", false)
 	steer_in = steer
 	_animate_cones()
 	if jump and not jump_prev:
 		jump_buffer = T.JUMP_BUFFER_TICKS + 1
 	jump_prev = jump
-	drift_prev = drift
 	if state == CRASHED or state == FELL:
 		fail_time += DT
 		if state == FELL:
@@ -183,7 +163,7 @@ func step(inp: Dictionary) -> void:
 		pos += vel * DT
 		return
 	if not started:
-		if throttle > 0.05 or brake > 0.05 or absf(steer) > T.STEER_DEADZONE or drift:
+		if throttle > 0.05 or brake > 0.05 or absf(steer) > T.STEER_DEADZONE or jump_buffer > 0:
 			started = true
 			state = RUNNING
 		else:
@@ -197,148 +177,86 @@ func step(inp: Dictionary) -> void:
 	_update_sweepers()
 	_update_crumble()
 	if airborne:
-		_air_step(steer, drift)
+		_air_step(steer, brake)
 	else:
-		_ground_step(steer, throttle, brake, drift)
+		_ground_step(steer, throttle, brake)
 	if jump_buffer > 0:
 		jump_buffer -= 1
 
-func _sgn(x: float) -> int:
-	return 1 if x > 0.0 else -1
-
-func _start_drift(dir: int) -> void:
-	drifting = true
-	drift_dir = dir
-	drift_ticks = 0
-	heading += dir * deg_to_rad(T.DRIFT_ENTRY_KICK_DEG)
-	events.append(["drift", dir])
-
-func _ground_step(steer: float, throttle: float, brake: float, drift: bool) -> void:
-	var fwd := forward()
-	var fspeed := vel.dot(fwd)
-	# 1. Drift entry is evaluated before jump eligibility.
-	if drift and not drifting and absf(steer) > T.STEER_DEADZONE and fspeed >= T.DRIFT_MIN_SPEED:
-		_start_drift(_sgn(steer))
-	elif drifting and (not drift or vel.length() < T.DRIFT_EXIT_SPEED):
-		drifting = false
-		recover = T.DRIFT_RECOVER_TIME
-		events.append(["drift_end", 0])
-	# 2. Jump: a fresh press while grounded in an active drift.
-	if drifting and jump_buffer > 0:
+func _ground_step(steer: float, throttle: float, brake: float) -> void:
+	# 1. Jump: a fresh (or buffered) press hops straight ahead, from road or within coyote grace.
+	if jump_buffer > 0:
 		_launch()
-		_air_step(steer, drift)
+		_air_step(steer, brake)
 		return
 	if off_road_ticks > 0:
-		# Coyote grace: the kart has left the road mid-drift; only a hop saves it now.
+		# Coyote grace: the kart has just driven off the edge; only a hop saves it now.
 		off_road_ticks += 1
 		if off_road_ticks > T.COYOTE_TICKS:
 			_fall()
 			return
-	if drifting:
-		drift_ticks += 1
-		# Steering firmly the other way flips the slide to that side, keeping speed and charge.
-		if steer * drift_dir <= -T.DRIFT_FLIP_STEER:
-			drift_dir = -drift_dir
-			heading += drift_dir * deg_to_rad(T.DRIFT_FLIP_KICK_DEG)
-			events.append(["drift_flip", drift_dir])
-		var s := steer * drift_dir
-		var rate := T.DRIFT_TURN_RATE
-		if s > 0.0:
-			rate = lerpf(T.DRIFT_TURN_RATE, T.DRIFT_TURN_TIGHT, s)
-		elif s < 0.0:
-			rate = lerpf(T.DRIFT_TURN_RATE, T.DRIFT_TURN_WIDE, -s)
-		heading += drift_dir * rate * DT
-		var spd := vel.length()
-		var vang := vel.angle()
-		var diff := wrapf(heading - vang, -PI, PI)
-		vang += diff * (1.0 - exp(-T.DRIFT_GRIP * DT))
-		var target := T.MAX_SPEED * T.DRIFT_SPEED_FRAC * (turbo_mult if turbo > 0.0 else 1.0)
-		var cap: float = max(target, T.MAX_SPEED * T.DRIFT_MAX_FRAC)
-		if throttle > 0.0 and spd < target:
-			spd = min(target, spd + T.DRIFT_ACCEL * throttle * DT)
-		elif throttle > 0.0 and spd < cap and drift_ticks * DT >= T.DRIFT_BUILD_DELAY:
-			# holding a drift keeps building speed: the fast way through a turn
-			spd = min(cap, spd + T.DRIFT_BUILD * throttle * DT)
-		elif throttle > 0.0 and spd > cap:
-			spd = max(cap, spd * exp(-6.0 * DT))
-		else:
-			spd *= exp(-T.DRIFT_DRAG * DT)
-		spd = max(0.0, spd - T.BRAKE * 0.5 * brake * DT)
-		vel = Vector2.from_angle(vang) * spd
-		_add_skids()
+	# 2. Steering: full grip, no slide. It eases in (so a tap is a fine adjustment)
+	#    and turns tighter at low speed, wider at top speed.
+	if absf(steer) > T.STEER_DEADZONE:
+		steer_ramp = min(1.0, steer_ramp + DT / max(T.STEER_RAMP, 0.001))
 	else:
-		# steering eases in (no instant full lock) and eases back out when released
-		if absf(steer) > 0.1:
-			steer_ramp = min(1.0, steer_ramp + DT / max(T.STEER_RAMP, 0.001))
+		steer_ramp = max(0.0, steer_ramp - 2.0 * DT / max(T.STEER_RAMP, 0.001))
+	var fspeed := vel.dot(forward())
+	var a := absf(fspeed)
+	var rate := lerpf(T.STEER_RATE_SLOW, T.STEER_RATE_FAST, clampf(a / T.MAX_SPEED, 0.0, 1.0))
+	var turn := steer * steer_ramp * rate * clampf(a / T.STEER_FULL_SPEED, 0.0, 1.0) * DT
+	if fspeed < 0.0:
+		turn = -turn
+	heading += turn
+	if absf(steer) <= T.STEER_DEADZONE and T.ALIGN_DEG > 0.0 and a > 1.0:
+		# straight-line assist: a heading within a few degrees of a 45-degree line settles onto it
+		var q := PI / 4.0
+		var off := heading - roundf(heading / q) * q
+		if absf(off) < deg_to_rad(T.ALIGN_DEG):
+			heading -= off * (1.0 - exp(-T.ALIGN_RATE * DT))
+	# 3. Speed
+	if brake > 0.0:
+		if fspeed > 0.0:
+			fspeed = max(0.0, fspeed - T.BRAKE * brake * DT)
 		else:
-			steer_ramp = max(0.0, steer_ramp - 2.0 * DT / max(T.STEER_RAMP, 0.001))
-		var turn := steer * steer_ramp * T.STEER_RATE * clampf(absf(fspeed) / T.STEER_FULL_SPEED, 0.0, 1.0) * DT
-		if fspeed < 0.0:
-			turn = -turn
-		heading += turn
-		vel = vel.rotated(turn)
-		fwd = forward()
-		var right := fwd.orthogonal()
-		fspeed = vel.dot(fwd)
-		var lat := vel.dot(right)
-		if brake > 0.0:
-			if fspeed > 0.0:
-				fspeed = max(0.0, fspeed - T.BRAKE * brake * DT)
-			else:
-				fspeed = max(-T.REVERSE_MAX, fspeed - T.REVERSE_ACCEL * brake * DT)
-		elif throttle > 0.0:
-			var cap := T.MAX_SPEED * (turbo_mult if turbo > 0.0 else 1.0)
-			var a := T.ACCEL * throttle * (1.0 - T.ACCEL_TAPER * clampf(fspeed / T.MAX_SPEED, 0.0, 1.0))
-			fspeed = min(cap, fspeed + a * DT) if fspeed < cap else max(cap, fspeed * exp(-T.OVERSPEED_DRAG * DT))
-		else:
-			fspeed *= exp(-T.COAST_DRAG * DT)
-			if absf(fspeed) < 2.0:
-				fspeed = 0.0
-		var grip := T.GRIP
-		if recover > 0.0:
-			grip = lerpf(T.GRIP, T.DRIFT_GRIP, recover / T.DRIFT_RECOVER_TIME)
-			recover = max(0.0, recover - DT)
-		lat *= exp(-grip * DT)
-		vel = fwd * fspeed + right * lat
-		if absf(lat) > 40.0:
-			_add_skids()
+			fspeed = max(-T.REVERSE_MAX, fspeed - T.REVERSE_ACCEL * brake * DT)
+	elif throttle > 0.0:
+		var cap := T.MAX_SPEED * (turbo_mult if turbo > 0.0 else 1.0)
+		var acc := T.ACCEL * throttle * (1.0 - T.ACCEL_TAPER * clampf(fspeed / T.MAX_SPEED, 0.0, 1.0))
+		fspeed = min(cap, fspeed + acc * DT) if fspeed < cap else max(cap, fspeed * exp(-T.OVERSPEED_DRAG * DT))
+	else:
+		fspeed *= exp(-T.COAST_DRAG * DT)
+		if absf(fspeed) < 2.0:
+			fspeed = 0.0
+	vel = forward() * fspeed
+	if brake > 0.0 and fspeed > 60.0:
+		_add_skids()
 	_move()
 
 func _launch() -> void:
 	jump_buffer = 0
 	airborne = true
 	air_ticks = 0
-	air_dir = drift_dir if drifting else 0
-	air_turn = deg_to_rad(T.HOP_CURVE_DEG) * air_dir
-	air_nudge = 0.0
-	if T.HOP_ALONG_NOSE:
-		# what you see is where you go: launch along the nose, keeping speed
-		vel = Vector2.from_angle(heading) * vel.length()
-	turbo_charged = drifting and drift_ticks * DT >= T.TURBO_DRIFT_TIME
-	queued_dir = 0
-	drifting = false
+	air_steer = 0.0
+	# what you see is where you go: straight along the nose, keeping speed
+	vel = forward() * max(0.0, vel.dot(forward()))
 	off_road_ticks = 0
-	last_takeoff = {"pos": pos, "vel": vel, "dir": air_dir, "tick": tick}
-	events.append(["hop", air_dir])
+	last_takeoff = {"pos": pos, "vel": vel, "tick": tick}
+	events.append(["hop", 0])
 
-func _air_step(steer: float, drift: bool) -> void:
-	# Queue the next drift: hold Drift and steer while airborne.
-	if drift and absf(steer) > T.STEER_DEADZONE:
-		queued_dir = _sgn(steer)
-	elif not drift:
-		queued_dir = 0
+## In the air: a little steering and an air brake, for fine landings.
+func _air_step(steer: float, brake: float) -> void:
 	var n := int(round(T.HOP_TIME / DT))
 	air_ticks += 1
-	var d := air_turn / n
-	# small extra steer in the air (steer without Drift); the locked curve is unchanged
-	if not drift and absf(steer) > T.STEER_DEADZONE and T.AIR_NUDGE_DEG > 0.0:
-		var lim := deg_to_rad(T.AIR_NUDGE_DEG)
-		var nd := clampf(air_nudge + signf(steer) * lim / n, -lim, lim) - air_nudge
-		air_nudge += nd
-		d += nd
-	vel = vel.rotated(d)
-	# the nose swings round to the travel direction during the hop, so landings read cleanly
-	heading += d + wrapf(vel.angle() - heading, -PI, PI) * T.AIR_ALIGN
+	if absf(steer) > T.STEER_DEADZONE and T.AIR_STEER_DEG > 0.0:
+		var lim := deg_to_rad(T.AIR_STEER_DEG)
+		var nd := clampf(air_steer + signf(steer) * lim * 3.0 / n, -lim, lim) - air_steer
+		air_steer += nd
+		vel = vel.rotated(nd)
+		heading += nd
+	if brake > 0.0:
+		var spd := vel.length()
+		vel = vel.normalized() * max(spd * T.AIR_BRAKE_MIN, spd - T.AIR_BRAKE * brake * DT) if spd > 0.0 else vel
 	var u := float(air_ticks) / n
 	z = 4.0 * T.HOP_HEIGHT * u * (1.0 - u)
 	if air_ticks >= n:
@@ -347,23 +265,17 @@ func _air_step(steer: float, drift: bool) -> void:
 	if state != RUNNING:
 		return
 	if air_ticks >= n:
-		_land(drift)
+		_land()
 
-func _land(drift: bool) -> void:
+func _land() -> void:
 	airborne = false
 	z = 0.0
 	if not _supported() and not _land_assist():
 		_fall()
 		return
-	events.append(["land", queued_dir])
+	events.append(["land", 0])
 	if near_edge():
 		events.append(["edge_land", pos])
-	if (queued_dir != 0 and drift) or turbo_charged:
-		_start_turbo()
-	turbo_charged = false
-	if queued_dir != 0 and drift:
-		_start_drift(queued_dir)
-	queued_dir = 0
 	_check_finish()
 
 func _touch_ground() -> void:
@@ -408,9 +320,9 @@ func _land_assist() -> bool:
 			return true
 	return false
 
-func _start_turbo(mult := -1.0, time := -1.0) -> void:
-	turbo_mult = T.TURBO_MULT if mult < 0.0 else mult
-	turbo = T.TURBO_TIME if time < 0.0 else time
+func _start_turbo(mult: float, time: float) -> void:
+	turbo_mult = mult
+	turbo = time
 	vel = vel.normalized() * max(vel.length(), T.MAX_SPEED * turbo_mult)
 	events.append(["turbo", 0])
 
@@ -427,7 +339,7 @@ func _move() -> void:
 		_collect_cones()
 		if not airborne:
 			if off_road_ticks == 0 and not _supported():
-				if drifting and T.COYOTE_TICKS > 0:
+				if T.COYOTE_TICKS > 0:
 					off_road_ticks = 1
 				else:
 					_fall()
@@ -476,23 +388,14 @@ func near_edge() -> bool:
 ## Where a hop taken now (or the current hop) will go: [Vector3(x, y, z)...], landing, ok.
 func predict_hop() -> Dictionary:
 	var n := int(round(T.HOP_TIME / DT))
-	var k := 0
-	var turn := 0.0
-	if airborne:
-		k = air_ticks
-		turn = air_turn
-	elif drifting:
-		turn = deg_to_rad(T.HOP_CURVE_DEG) * drift_dir
-	else:
-		return {}
+	var k := air_ticks if airborne else 0
 	var p := pos
 	var v := vel
-	if not airborne and T.HOP_ALONG_NOSE:
-		v = Vector2.from_angle(heading) * vel.length()
+	if not airborne:
+		v = forward() * max(0.0, vel.dot(forward()))
 	var pts := []
 	while k < n:
 		k += 1
-		v = v.rotated(turn / n)
 		p += v * DT
 		var u := float(k) / n
 		pts.append(Vector3(p.x, p.y, 4.0 * T.HOP_HEIGHT * u * (1.0 - u)))
@@ -583,7 +486,6 @@ func _check_finish() -> bool:
 		return false
 	if Geom.point_hits(pos, finish_poly, finish_box, 0.0):
 		state = CLEARED
-		drifting = false
 		events.append(["clear", 0])
 		return true
 	return false
@@ -591,13 +493,11 @@ func _check_finish() -> bool:
 func _crash() -> void:
 	state = CRASHED
 	fail_time = 0.0
-	drifting = false
 	events.append(["crash", pos])
 
 func _fall() -> void:
 	state = FELL
 	fail_time = 0.0
-	drifting = false
 	airborne = false
 	events.append(["fall", pos])
 

@@ -112,7 +112,7 @@ func _build_hud() -> void:
 	lbl_prompt = _label("", 24, Vector2(0, 6), Color("#fff3c4"))
 	lbl_prompt.size = Vector2(1280, 40)
 	lbl_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# speed meter: fills to top speed, then turns gold as drifting builds extra speed
+	# speed meter: fills to top speed, then turns gold on a boost strip
 	speed_bg = ColorRect.new()
 	speed_bg.color = Color(0.05, 0.04, 0.1, 0.7)
 	speed_bg.position = Vector2(16, 656)
@@ -125,7 +125,7 @@ func _build_hud() -> void:
 	speed_mark = ColorRect.new()
 	speed_mark.color = Color(1, 1, 1, 0.6)
 	speed_mark.size = Vector2(2, 14)
-	speed_mark.position = Vector2(16 + 216.0 / T.DRIFT_MAX_FRAC, 656)
+	speed_mark.position = Vector2(16 + 216.0 / T.BOOST_MULT, 656)
 	add_child(speed_mark)
 	lbl_speed = _label("", 16, Vector2(244, 650), Color("#cfe9ff"))
 	lbl_deaths = _label("", 18, Vector2(1000, 38), Color("#b6b3d6"))
@@ -148,7 +148,6 @@ func _gather() -> Dictionary:
 		"steer": Input.get_axis("steer_left", "steer_right"),
 		"throttle": Input.get_action_strength("accelerate"),
 		"brake": Input.get_action_strength("brake"),
-		"drift": Input.is_action_pressed("drift"),
 		"jump": Input.is_action_pressed("jump"),
 	}
 
@@ -226,12 +225,6 @@ func _leave() -> void:
 func _handle_events() -> void:
 	for ev in sim.events:
 		match ev[0]:
-			"drift":
-				Sfx.play("skid", randf_range(0.9, 1.1))
-				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 4, Color("#b9b5c9"), 30.0, 20.0)
-			"drift_flip":
-				Sfx.play("skid", randf_range(1.05, 1.2))
-				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 5, Color("#d9d6e6"), 35.0, 20.0)
 			"hop":
 				Sfx.play("hop")
 				view.burst(sim.pos - sim.forward() * 5.0, 0.0, 5, Color("#d9d4e8"), 40.0, 30.0)
@@ -307,7 +300,7 @@ func _perf(delta: float) -> void:
 func _process(delta: float) -> void:
 	_perf(delta)
 	lbl_time.text = _fmt(sim.time)
-	var frac: float = clampf(sim.speed() / (T.MAX_SPEED * T.DRIFT_MAX_FRAC), 0.0, 1.0)
+	var frac: float = clampf(sim.speed() / (T.MAX_SPEED * T.BOOST_MULT), 0.0, 1.0)
 	speed_fill.size.x = 216.0 * frac
 	var over := sim.speed() > T.MAX_SPEED + 1.0
 	speed_fill.color = Color("#ffd166") if over else Color("#4fd1c5")
@@ -328,10 +321,9 @@ func _process(delta: float) -> void:
 	lbl_prompt.text = prompt
 	var d: int = main.deaths.get(key, 0)
 	lbl_deaths.text = ("Deaths %d" % d) if d > 0 else ""
-	var slip := 0.0
-	if sim.drifting:
-		slip = clampf(absf(wrapf(sim.heading - sim.vel.angle(), -PI, PI)) / 0.8, 0.0, 1.0)
-	Sfx.set_drift(sim.drifting and sim.state == Sim.RUNNING and hitstop == 0, slip)
+	# tyre squeal only when braking hard at speed
+	var squeal: bool = sim.state == Sim.RUNNING and not sim.airborne and hitstop == 0 and Input.is_action_pressed("brake") and sim.speed() > 60.0 and script_inputs.is_empty()
+	Sfx.set_drift(squeal, 0.6)
 	for f in floaters:
 		f[1] += delta
 		f[0].position.y -= 40.0 * delta

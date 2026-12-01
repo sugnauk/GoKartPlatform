@@ -43,7 +43,7 @@ func _ready() -> void:
 				[0.0, "You hop the kerb and win by a mile. Then the ground starts to rumble...", 0, "rumble"],
 				[2.2, "THE GRAND STRAIGHTENER:  \"BENDS ARE INEFFICIENT. ALL ROADS WILL NOW BE STRAIGHT.\"", 0, "machine"],
 				[5.0, "It rips up every bend on Earth, then starts on whole towns. Only scraps of road are left.", 1, "crack"],
-				[8.0, "Its road sweepers still do their rounds. Drift-hop the broken roads to its controls and hit the big red button!", 2, ""],
+				[8.0, "Its road sweepers still do their rounds. Hop the broken roads to its controls and hit the big red button!", 2, ""],
 			]
 		"ending":
 			beats = [

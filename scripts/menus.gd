@@ -79,7 +79,7 @@ static func title(main: Node) -> Control:
 	root.add_child(w[0])
 	_dim(root)
 	_label(root, "DRIFT HOP", 72, Color("#ffd166"), Vector2(80, 70))
-	_label(root, "a go-kart that can only jump mid-drift", 24, Color("#e0dcff"), Vector2(86, 160))
+	_label(root, "a go-kart that hops the gaps", 24, Color("#e0dcff"), Vector2(86, 160))
 	var vb := _panel(root, Vector2(80, 250))
 	var first := _button(vb, "Play", func(): main.start_story())
 	_button(vb, "Stage select", func(): main.show_select())
@@ -88,7 +88,7 @@ static func title(main: Node) -> Control:
 	_button(vb, "Options", func(): main.show_options())
 	if not OS.has_feature("web"):
 		_button(vb, "Quit", func(): main.get_tree().quit())
-	_label(root, "Steer A/D   Accelerate W   Brake S   Drift Shift   Jump Space   Retry R\nPad: stick, RT, LT, RB, (A), (Y)", 18, Color("#9a98b5"), Vector2(80, 620))
+	_label(root, "Steer A/D   Accelerate W   Brake S   Hop Space   Retry R\nPad: stick, RT, LT, (A), (Y)", 18, Color("#9a98b5"), Vector2(80, 620))
 	first.call_deferred("grab_focus")
 	Music.play_theme("title")
 	return root

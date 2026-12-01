@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless verification of the handling, hazards, scoring, retries,
-## determinism, level codes and all six stage solutions.
+## determinism, level codes and every stage solution.
 ## Run: godot --headless --path . -s tests/sim_tests.gd
 
 var fails := 0
@@ -29,70 +29,45 @@ func _init() -> void:
 	print("Jump rules")
 	var s := Sim.new(flat())
 	run(s, [[60, "W"], [1, "WJ"]])
-	check(not s.airborne, "Jump while driving straight leaves the kart grounded")
+	check(s.airborne, "Jump while driving hops straight away (no drift needed)")
 	s = Sim.new(flat())
-	run(s, [[60, "W"], [10, "WRD"], [1, "WRDJ"]])
-	check(s.airborne, "Jump during a grounded drift launches")
-	s = Sim.new(flat())
-	run(s, [[60, "W"], [1, "WRDJ"]])
-	check(s.airborne, "Drift entry is evaluated before jump on the same tick")
-	s = Sim.new(flat())
-	run(s, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [60, "WRDJ"]])
+	run(s, [[2, ""], [1, "J"]])
+	check(s.airborne, "A hop works from a standstill too")
 	var hops := 0
 	s = Sim.new(flat())
-	for inp in Solutions.expand([[60, "W"], [10, "WRD"], [1, "WRDJ"], [80, "WRDJ"]]):
+	for inp in Solutions.expand([[60, "W"], [1, "WJ"], [80, "WJ"]]):
 		s.step(inp)
 		for e in s.events:
 			if e[0] == "hop": hops += 1
 	check(hops == 1, "Holding Jump through a landing does not hop again (needs a fresh press)")
 	s = Sim.new(flat())
-	run(s, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [39, "WRD"], [2, "WRD"], [1, "WRDJ"]])
+	run(s, [[60, "W"], [1, "WJ"], [41, "W"], [1, "WJ"]])
 	check(s.airborne, "A fresh press after landing hops again")
+	s = Sim.new(flat())
+	run(s, [[60, "W"], [1, "WJ"], [36, "W"], [1, "WJ"], [3, "W"]])
+	check(s.airborne, "A press just before touchdown is buffered and hops on landing")
 
 	print("Hop shape")
-	var land := func(dir: String, drift_ticks: int) -> Dictionary:
+	var hop_from := func(run_ticks: int, air: String) -> Dictionary:
 		var k := Sim.new(flat())
-		run(k, [[60, "W"], [drift_ticks, "W%sD" % dir], [1, "W%sDJ" % dir]])
-		var v0 := k.vel
-		var p0 := k.pos
-		var t0: Vector2 = k.last_takeoff.get("vel", v0)
+		run(k, [[run_ticks, "W"], [1, "WJ"]])
+		var t0: Dictionary = k.last_takeoff
+		var nair := 0
 		while k.airborne:
-			k.step({"throttle": 1.0})
-		return {"turn": rad_to_deg(k.vel.angle_to(t0) * -1.0), "pos": k.pos, "p0": p0, "v0": t0, "vel": k.vel, "speed0": t0.length()}
-	var r: Dictionary = land.call("R", 12)
-	var l: Dictionary = land.call("L", 12)
-	check(absf(r["turn"] - T.HOP_CURVE_DEG) < 0.05 and absf(l["turn"] + T.HOP_CURVE_DEG) < 0.05, "Left/right hops bend by +/-%.0f deg (got %.2f / %.2f)" % [T.HOP_CURVE_DEG, r["turn"], l["turn"]])
-	check(absf(r["pos"].x - l["pos"].x) < 0.01 and absf(r["pos"].y + l["pos"].y) < 0.01, "Left and right hops are exact mirror images")
-	var a: Dictionary = land.call("R", 6)
-	var b: Dictionary = land.call("R", 24)
-	check(absf(rad_to_deg(a["v0"].angle() - b["v0"].angle())) > 10.0, "Jumping at different points of a drift gives different takeoff directions (%.0f vs %.0f deg)" % [rad_to_deg(a["v0"].angle()), rad_to_deg(b["v0"].angle())])
-	var slow := Sim.new(flat())
-	run(slow, [[30, "W"], [40, ""], [8, "WRD"], [1, "WRDJ"]])
-	var sp0 := slow.pos
-	var sv := slow.speed()
-	while slow.airborne:
-		slow.step({})
-	check(sp0.distance_to(slow.pos) < r["p0"].distance_to(r["pos"]) - 5.0, "Faster approaches cover more ground (%.0f u at %.0f u/s vs %.0f u)" % [sp0.distance_to(slow.pos), sv, r["p0"].distance_to(r["pos"])])
-	check(absf(r["vel"].length() - r["speed0"]) < 0.01, "Takeoff speed is carried through the hop")
-
-	print("Queued drift on landing")
-	var q := Sim.new(flat())
-	var land_tick := -1
-	var drift_tick := -1
-	var drift_dir := 0
-	for inp in Solutions.expand([[60, "W"], [10, "WRD"], [1, "WRDJ"], [10, "WRD"], [40, "WLD"]]):
-		q.step(inp)
-		for e in q.events:
-			if e[0] == "land" and land_tick < 0: land_tick = q.tick
-			if e[0] == "drift" and land_tick > 0 and drift_tick < 0:
-				drift_tick = q.tick
-				drift_dir = e[1]
-	check(land_tick > 0 and drift_tick == land_tick and drift_dir == -1, "A queued opposite drift starts on the touchdown tick")
-	var q2 := Sim.new(flat())
-	run(q2, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [10, "WRD"], [28, "WLD"]])
-	var nq := Sim.new(flat())
-	run(nq, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [38, "W"]])
-	check(q2.pos.distance_to(nq.pos) < 0.001, "Queuing a drift in the air does not change the current hop's curve")
+			k.step(Solutions.to_input(air))
+			nair += 1
+		return {"dist": k.pos.distance_to(t0["pos"]), "speed0": t0["vel"].length(), "vel": k.vel, "v0": t0["vel"], "pos": k.pos, "ticks": nair}
+	var fast: Dictionary = hop_from.call(90, "W")
+	var slowh: Dictionary = hop_from.call(15, "W")
+	check(absf(fast["dist"] - T.MAX_SPEED * T.HOP_TIME) < 1.0, "A top-speed hop covers speed x airtime (%.1f u)" % fast["dist"])
+	check(slowh["dist"] < fast["dist"] - 15.0, "Slower takeoffs land shorter (%.0f u at %.0f u/s vs %.0f u)" % [slowh["dist"], slowh["speed0"], fast["dist"]])
+	check(absf(rad_to_deg(fast["vel"].angle_to(fast["v0"]))) < 0.01 and absf(fast["pos"].y) < 0.01, "Hops go dead straight with no steering")
+	check(fast["ticks"] + 1 == int(round(T.HOP_TIME / Sim.DT)) and slowh["ticks"] == fast["ticks"], "Airtime is fixed (%d ticks) whatever the speed" % (fast["ticks"] + 1))
+	var braked: Dictionary = hop_from.call(90, "S")
+	check(braked["dist"] < fast["dist"] - 8.0 and braked["dist"] > fast["dist"] * T.AIR_BRAKE_MIN, "Braking in the air shortens the hop (%.0f u vs %.0f u)" % [braked["dist"], fast["dist"]])
+	var steered: Dictionary = hop_from.call(90, "WR")
+	var air_turn := rad_to_deg(steered["vel"].angle_to(steered["v0"]) * -1.0)
+	check(absf(air_turn - T.AIR_STEER_DEG) < 0.2, "Steering in the air bends the hop by at most %.0f deg (got %.2f)" % [T.AIR_STEER_DEG, air_turn])
 
 	print("Hazards and support")
 	var spikes := flat({"spikes": [{"type": "rect", "x": 120, "y": 0, "w": 4, "h": 40, "angle": 0}]})
@@ -100,10 +75,10 @@ func _init() -> void:
 	run(g, [[200, "W"]])
 	check(g.state == Sim.CRASHED, "Grounded contact with a thin spike strip crashes at top speed (no tunnelling)")
 	var probe := Sim.new(flat())
-	run(probe, [[60, "W"], [3, "WRD"], [1, "WRDJ"]])
+	run(probe, [[60, "W"], [1, "WJ"]])
 	var tk: Vector2 = probe.last_takeoff["pos"]
 	var hop_over := Sim.new(flat({"spikes": [{"type": "rect", "x": tk.x + 28.0, "y": tk.y, "w": 4, "h": 60, "angle": 0}]}))
-	run(hop_over, [[60, "W"], [3, "WRD"], [1, "WRDJ"], [60, "W"]])
+	run(hop_over, [[60, "W"], [1, "WJ"], [60, "W"]])
 	check(hop_over.state == Sim.RUNNING, "A hop clears a low spike strip at height")
 	var sw := Sim.new(flat({"sweepers": [{"path": [[150, -40], [150, 40]], "speed": 10, "phase": 0.25}]}))
 	run(sw, [[200, "W"]])
@@ -114,15 +89,23 @@ func _init() -> void:
 	run(f, [[200, "W"]])
 	check(f.state == Sim.FELL, "Driving off the edge falls")
 	var f2 := Sim.new(gap)
-	run(f2, [[30, "W"], [3, "WRD"], [1, "WRDJ"], [100, "W"]])
+	run(f2, [[30, "W"], [1, "WJ"], [100, "W"]])
 	check(f2.state == Sim.FELL, "A hop that lands in empty space falls")
+	var co := Sim.new(gap)
+	var coy_hop := false
+	for inp in Solutions.expand([[80, "W"]]):
+		co.step(inp)
+		if co.off_road_ticks > 0 and not coy_hop:
+			coy_hop = true
+			co.step({"throttle": 1.0, "jump": true})
+	check(coy_hop and (co.airborne or co.state == Sim.RUNNING), "A hop pressed just after driving off the edge still counts (coyote time)")
 	var lprobe := Sim.new(flat())
-	run(lprobe, [[24, "W"], [3, "WRD"], [1, "WRDJ"]])
+	run(lprobe, [[24, "W"], [1, "WJ"]])
 	while lprobe.airborne:
 		lprobe.step({"throttle": 1.0})
 	var landing_spikes := flat({"spikes": [{"type": "rect", "x": lprobe.pos.x, "y": lprobe.pos.y, "w": 30, "h": 30, "angle": 0}]})
 	var ls := Sim.new(landing_spikes)
-	run(ls, [[24, "W"], [3, "WRD"], [1, "WRDJ"], [80, "W"]])
+	run(ls, [[24, "W"], [1, "WJ"], [80, "W"]])
 	check(ls.state == Sim.CRASHED, "Landing on spikes crashes")
 
 	print("Cones and retries")
@@ -134,8 +117,8 @@ func _init() -> void:
 		ctrl.step(inp)
 	check(c.score == 100 and c.cones_hit == 1, "Clipping a cone awards 100 points once")
 	check(c.vel.is_equal_approx(ctrl.vel) and c.pos.is_equal_approx(ctrl.pos), "Clipping a cone keeps the kart's speed and heading")
-	var over := Sim.new(flat({"cones": [[70, 3]]}))
-	run(over, [[40, "W"], [3, "WRD"], [1, "WRDJ"], [40, "W"]])
+	var over := Sim.new(flat({"cones": [[tk.x + 28.0, tk.y + 2.0]]}))
+	run(over, [[60, "W"], [1, "WJ"], [40, "W"]])
 	check(over.cones_hit == 0, "A hop above a cone clears it without scoring")
 	c.reset()
 	check(c.score == 0 and c.cones_hit == 0 and not c.cones[0]["hit"] and c.cones[0]["pos"] == c.cones[0]["home"], "Retry restores the cone and zeroes the run score")
@@ -156,20 +139,7 @@ func _init() -> void:
 	for i in 200: idle.step({})
 	check(idle.time == 0.0 and idle.sweepers[0]["pos"] == p_sw, "Timer and sweepers wait for the first driving input")
 
-	print("Feel extras and new hazards")
-	var tq := Sim.new(flat())
-	var turbo_seen := false
-	for inp in Solutions.expand([[60, "W"], [10, "WRD"], [1, "WRDJ"], [20, "WRDL"], [20, "WLD"]]):
-		tq.step(inp)
-		for e in tq.events:
-			if e[0] == "turbo": turbo_seen = true
-	check(turbo_seen and tq.speed() > T.MAX_SPEED, "Landing into a queued drift fires a mini-turbo (speed %.0f)" % tq.speed())
-	var nl := Sim.new(flat())
-	run(nl, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [39, "WR"]])
-	var nn := Sim.new(flat())
-	run(nn, [[60, "W"], [10, "WRD"], [1, "WRDJ"], [39, "W"]])
-	var nudge := rad_to_deg(nn.vel.angle_to(nl.vel))
-	check(absf(nudge - T.AIR_NUDGE_DEG) < 0.2, "Steering in the air (without Drift) nudges the hop by at most %.1f deg (got %.2f)" % [T.AIR_NUDGE_DEG, nudge])
+	print("Hazards, boosts and preview")
 	var cr := flat()
 	cr["pieces"] = [{"type": "rect", "x": 0, "y": 0, "w": 40, "h": 40, "crumble": 0.3}, {"type": "rect", "x": -1200, "y": 0, "w": 10, "h": 10}]
 	var cs := Sim.new(cr)
@@ -184,14 +154,20 @@ func _init() -> void:
 	var bo := flat({"boosts": [{"type": "rect", "x": 60, "y": 0, "w": 30, "h": 30}]})
 	var bs := Sim.new(bo)
 	run(bs, [[70, "W"]])
-	check(bs.turbo > 0.0 or bs.speed() > T.MAX_SPEED, "Boost strips trigger the mini-turbo")
+	check(bs.turbo > 0.0 and bs.speed() > T.MAX_SPEED * 1.2, "Boost strips push speed past the normal top speed (%.0f)" % bs.speed())
+	var bhop := Sim.new(bo)
+	run(bhop, [[70, "W"], [1, "WJ"]])
+	var b0: Vector2 = bhop.last_takeoff["pos"]
+	while bhop.airborne:
+		bhop.step({"throttle": 1.0})
+	check(bhop.pos.distance_to(b0) > T.MAX_SPEED * T.HOP_TIME + 15.0, "A boosted hop goes further (%.0f u)" % bhop.pos.distance_to(b0))
 	var pd := Sim.new(flat())
-	run(pd, [[60, "W"], [12, "WRD"]])
+	run(pd, [[60, "W"], [12, "WR"], [5, "W"]])
 	var pr := pd.predict_hop()
-	run(pd, [[1, "WRDJ"]])
+	run(pd, [[1, "WJ"]])
 	while pd.airborne:
 		pd.step({"throttle": 1.0})
-	check(pr.size() > 0 and pd.pos.distance_to(pr["land"]) < 0.5, "Takeoff preview predicts the landing point (off by %.2f u)" % pd.pos.distance_to(pr["land"]))
+	check(pr.size() > 0 and pd.pos.distance_to(pr["land"]) < 0.5, "Takeoff marker predicts the landing point (off by %.2f u)" % pd.pos.distance_to(pr["land"]))
 	var lv3 := LevelIO.load_builtin(2)
 	var rec_in := Solutions.expand(sols["03_switchback"]["main"])
 	var live := Sim.new(lv3)
@@ -223,76 +199,49 @@ func _init() -> void:
 	var high := Gfx.climb_target(box, 60.0)
 	var mid := Gfx.climb_target(box, 500.0)
 	check(is_equal_approx(high, 28.0) and is_equal_approx(low, 940.0 + 18.0 - Gfx.CLIMB_VIEW_H) and is_equal_approx(mid, 500.0 - Gfx.CLIMB_KART_Y), "Climb camera follows the kart and clamps to the level's top and bottom")
-	var sr1 := Sim.new(flat())
-	var sr2 := Sim.new(flat())
-	run(sr1, [[40, "W"], [6, "WR"], [10, "W"], [12, "WL"]])
-	run(sr2, [[40, "W"], [6, "WR"], [10, "W"], [12, "WL"]])
-	check(sr1.heading == sr2.heading and sr1.pos == sr2.pos, "Steering ramp is deterministic")
 	var quick := Sim.new(flat())
 	run(quick, [[40, "W"], [1, "WR"]])
 	var full := Sim.new(flat())
 	run(full, [[40, "W"], [1, "W"]])
 	var one_tick := rad_to_deg(quick.heading - full.heading)
-	check(one_tick > 0.0 and one_tick < rad_to_deg(T.STEER_RATE * Sim.DT) * 0.5, "Steering eases in rather than snapping to full lock (%.2f deg on the first tick)" % one_tick)
+	check(one_tick > 0.0 and one_tick < rad_to_deg(T.STEER_RATE_SLOW * Sim.DT) * 0.5, "Steering eases in, so a tap is a fine adjustment (%.2f deg on the first tick)" % one_tick)
+	var slip := Sim.new(flat())
+	run(slip, [[90, "W"], [60, "WR"]])
+	check(absf(wrapf(slip.vel.angle() - slip.heading, -PI, PI)) < 0.001, "Full grip: the kart always travels where it points (no sliding)")
+	var radius := func(speed: float) -> float:
+		# hold a speed with throttle taps while steering a full circle quarter; return the turn radius
+		var k := Sim.new(flat())
+		run(k, [[150, "W"]])
+		k.vel = k.forward() * speed
+		var p0 := k.pos
+		var h0 := k.heading
+		while k.heading - h0 < PI / 2.0:
+			k.step({"steer": 1.0, "throttle": 1.0 if k.speed() < speed else 0.0})
+		return p0.distance_to(k.pos) / sqrt(2.0)
+	var r_slow: float = radius.call(70.0)
+	var r_fast: float = radius.call(180.0)
+	check(r_slow < r_fast * 0.5, "Slow down to turn tight: radius %.0f u at 70 u/s vs %.0f u at top speed" % [r_slow, r_fast])
+	var al := Sim.new(flat())
+	run(al, [[60, "W"], [3, "WR"], [60, "W"]])
+	check(absf(al.heading) < deg_to_rad(0.2), "Letting go of steer a hair off a straight line settles back onto it (%.2f deg)" % rad_to_deg(al.heading))
 
-	print("Aim and forgiveness")
-	var nose := Sim.new(flat())
-	run(nose, [[80, "W"], [20, "WRD"]])
-	var head_before := nose.heading
-	run(nose, [[1, "WRDJ"]])
-	check(absf(wrapf(nose.last_takeoff["vel"].angle() - head_before, -PI, PI)) < deg_to_rad(6.0), "The hop launches along the kart's nose (where it points), not the slide")
+	print("Forgiveness")
 	var aprobe := Sim.new(flat())
-	run(aprobe, [[60, "W"], [3, "WRD"], [1, "WRDJ"]])
+	run(aprobe, [[60, "W"], [1, "WJ"]])
 	while aprobe.airborne:
 		aprobe.step({"throttle": 1.0})
 	var lp := aprobe.pos
 	var tko: Vector2 = aprobe.last_takeoff["pos"]
 	var edge_lv := {"start": {"x": 0, "y": 0, "angle": 0}, "pieces": [{"type": "rect", "x": (tko.x + 8.0 - 40.0) / 2.0, "y": 0, "w": tko.x + 8.0 + 40.0, "h": 60},
-		{"type": "rect", "x": lp.x + 4.0 + 60.0, "y": lp.y, "w": 120, "h": 60}],
+		{"type": "rect", "x": lp.x + 3.0 + 60.0, "y": lp.y, "w": 120, "h": 60}],
 		"finish": {"type": "rect", "x": lp.x + 110.0, "y": lp.y, "w": 10, "h": 60}, "spikes": [], "sweepers": [], "cones": []}
 	var asg := Sim.new(edge_lv)
 	var assisted := false
-	for inp in Solutions.expand([[60, "W"], [3, "WRD"], [1, "WRDJ"], [60, "W"]]):
+	for inp in Solutions.expand([[60, "W"], [1, "WJ"], [60, "W"]]):
 		asg.step(inp)
 		for e in asg.events:
 			if e[0] == "assist": assisted = true
 	check(assisted and asg.state != Sim.FELL, "A landing a few units short of the road is nudged onto it")
-
-	print("Drift flip and speed build")
-	var fl := Sim.new(flat())
-	run(fl, [[80, "W"], [30, "WRD"]])
-	var sp_before := fl.speed()
-	var flipped := false
-	for inp in Solutions.expand([[2, "WLD"]]):
-		fl.step(inp)
-		for e in fl.events:
-			if e[0] == "drift_flip": flipped = true
-	check(flipped and fl.drifting and fl.drift_dir == -1 and fl.speed() >= sp_before - 1.0, "Steering hard the other way flips the drift and keeps its speed")
-	var half := Sim.new(flat())
-	run(half, [[80, "W"], [30, "WRD"], [2, "WlD"]])
-	check(half.drift_dir == 1, "A light counter-steer only widens the drift (no flip)")
-	var shortd := Sim.new(flat())
-	run(shortd, [[80, "W"], [30, "WRD"]])
-	var longd := Sim.new(flat())
-	run(longd, [[80, "W"], [150, "WRD"]])
-	check(shortd.speed() <= T.MAX_SPEED + 0.5 and longd.speed() > T.MAX_SPEED * 1.1, "Holding a drift builds speed (%.0f u/s after 1.25 s; short drifts stay at %.0f)" % [longd.speed(), shortd.speed()])
-	var grip := Sim.new(flat())
-	run(grip, [[90, "W"]])
-	var g_t := 0
-	var g_prev := grip.vel.angle()
-	var g_turn := 0.0
-	while g_turn < PI / 2.0 and g_t < 600:
-		grip.step({"throttle": 1.0, "steer": 1.0}); g_t += 1
-		g_turn += wrapf(grip.vel.angle() - g_prev, -PI, PI); g_prev = grip.vel.angle()
-	var dr := Sim.new(flat())
-	run(dr, [[90, "W"]])
-	var d_t := 0
-	var d_prev := dr.vel.angle()
-	var d_turn := 0.0
-	while d_turn < PI / 2.0 and d_t < 600:
-		dr.step({"throttle": 1.0, "steer": 1.0, "drift": true}); d_t += 1
-		d_turn += wrapf(dr.vel.angle() - d_prev, -PI, PI); d_prev = dr.vel.angle()
-	check(d_t < g_t, "Drifting turns 90 deg faster than normal steering (%.2f s vs %.2f s)" % [d_t / 120.0, g_t / 120.0])
 
 	print("Level codes")
 	for i in LevelIO.BUILTIN.size():
